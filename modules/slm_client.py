@@ -11,7 +11,6 @@ from modules.text_utils import truncate_response
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-
 # ============================================================================
 # LEVEL 2: SLM PROMPT GUARDRAILS
 # ============================================================================
