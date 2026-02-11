@@ -108,9 +108,9 @@ def home():
 
 
 @app.post("/user/register")
-def register_user(req: RegisterRequest):
+async def register_user(req: RegisterRequest):
     try:
-        user_row = create_user(
+        user_row = await create_user(
             name=req.name,
             email=req.email,
             phone_number=req.phone_number,
@@ -128,7 +128,7 @@ def register_user(req: RegisterRequest):
 
 
 @app.post("/user/login")
-def login(req: LoginRequest):
+async def login(req: LoginRequest):
     """
     Authenticate user with email and password.
     """
@@ -136,7 +136,7 @@ def login(req: LoginRequest):
         raise HTTPException(status_code=400, detail="email and password are required")
     
     try:
-        user = login_user(req.email, req.password)
+        user = await login_user(req.email, req.password)
         
         if user is None:
             raise HTTPException(status_code=401, detail="Invalid email or password")
@@ -156,9 +156,9 @@ def login(req: LoginRequest):
 
 
 @app.post("/user/register")
-def register_user(req: RegisterRequest):
+async def register_user(req: RegisterRequest):
     try:
-        user_row = create_user(
+        user_row = await create_user(
             name=req.name,
             email=req.email,
             phone_number=req.phone_number,
@@ -180,15 +180,15 @@ async def sakhi_chat(req: ChatRequest):
     # 1. Resolve or Create User
     user = None
     if req.user_id:
-        user = get_user_profile(req.user_id)
+        user = await get_user_profile(req.user_id)
     elif req.phone_number:
-        user = get_user_by_phone(req.phone_number)
+        user = await get_user_by_phone(req.phone_number)
 
     # If new user (by phone), create them
     if not user:
         if req.phone_number:
             try:
-                user = create_partial_user(req.phone_number)
+                user = await create_partial_user(req.phone_number)
                 # Return Welcome Message
                 return {
                     "reply": "Welcome to Sakhi! I'm here to support you on your health journey. ❤️ \n Let's get started! What should I call you? (Please type just your name, e.g., Deepthi)",
@@ -214,7 +214,7 @@ async def sakhi_chat(req: ChatRequest):
 
     # STATE 1: WAITING FOR NAME (User sent Name)
     if not current_name:
-        update_user_profile(user_id, {"name": msg})
+        await update_user_profile(user_id, {"name": msg})
         return {
             "reply": f"Nice to meet you, {msg}! Can you let me know your gender ? (Please reply with 'Male' or 'Female')",
             "mode": "onboarding",
@@ -223,7 +223,7 @@ async def sakhi_chat(req: ChatRequest):
 
     # STATE 2: WAITING FOR GENDER (User sent Gender)
     elif not current_gender:
-        update_user_profile(user_id, {"gender": msg})
+        await update_user_profile(user_id, {"gender": msg})
         return {
             "reply": "Got it. And finally, what's your location (City/Town)? (e.g., Vizag)",
             "mode": "onboarding",
@@ -233,7 +233,7 @@ async def sakhi_chat(req: ChatRequest):
     # STATE 3: WAITING FOR LOCATION (User sent Location)
     elif not current_location:
         # Update both keys to be safe
-        update_user_profile(user_id, {"location": msg}) 
+        await update_user_profile(user_id, {"location": msg}) 
         
         long_intro = (
             "Thank you! Your profile is all set.\n"
@@ -256,7 +256,7 @@ async def sakhi_chat(req: ChatRequest):
 
     # 2.0 Check /rewards command
     if msg.lower() == "/rewards":
-        total = get_user_rewards(user_id)
+        total = await get_user_rewards(user_id)
         return {
             "reply": f"🏆 You have earned {total} reward points! Keep asking questions to earn more.",
             "mode": "rewards",
@@ -266,13 +266,13 @@ async def sakhi_chat(req: ChatRequest):
     # 2.1 Check Lead Feature Flow (/newlead or in-progress)
     try:
         # Check separate state table, do NOT rely on user['context']
-        chat_state = _get_chat_state(user_id)
+        chat_state = await _get_chat_state(user_id)
         if chat_state is None:
              chat_state = {}
         
         # Check if user triggered new lead OR is currently in a lead flow step
         if msg.lower() == "/newlead" or (chat_state.get("lead_flow") and chat_state["lead_flow"].get("step")):
-             return handle_lead_flow(user_id, msg, user)
+             return await handle_lead_flow(user_id, msg, user)
     except Exception as e:
         print(f"❌ ERROR in Lead Flow: {e}")
         # Improve error visibility - likely DB schema missing
@@ -288,8 +288,8 @@ async def sakhi_chat(req: ChatRequest):
     if redirect_response:
         # Politely redirect to fertility/pregnancy topics
         try:
-            save_user_message(user_id, req.message, req.language)
-            save_sakhi_message(user_id, redirect_response, req.language)
+            await save_user_message(user_id, req.message, req.language)
+            await save_sakhi_message(user_id, redirect_response, req.language)
         except:
             pass
         return {
@@ -300,7 +300,7 @@ async def sakhi_chat(req: ChatRequest):
         }
     
     try:
-        save_user_message(user_id, req.message, req.language)
+        await save_user_message(user_id, req.message, req.language)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to save user message: {e}")
 
@@ -354,7 +354,7 @@ async def sakhi_chat(req: ChatRequest):
     # Fetch user name for personalization
     user_name = None
     try:
-        profile = get_user_profile(user_id)
+        profile = await get_user_profile(user_id)
         if profile:
             user_name = profile.get("name")
             if user_name and not user_name.strip():
@@ -366,7 +366,7 @@ async def sakhi_chat(req: ChatRequest):
     print(f"DEBUG: Final user_name passed to LLM: '{user_name}'")
 
     # Conversation history for both modes
-    history = get_last_messages(user_id, limit=5)
+    history = await get_last_messages(user_id, limit=5)
 
     # ===== ROUTE 1: SLM_DIRECT (Small talk, no RAG) =====
     if route == Route.SLM_DIRECT:
@@ -386,7 +386,7 @@ async def sakhi_chat(req: ChatRequest):
             raise HTTPException(status_code=500, detail=f"Failed to generate SLM chat response: {e}")
         
         try:
-            save_sakhi_message(user_id, final_ans, target_lang)
+            await save_sakhi_message(user_id, final_ans, target_lang)
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"Failed to save Sakhi message: {e}")
         
@@ -451,7 +451,7 @@ async def sakhi_chat(req: ChatRequest):
             raise HTTPException(status_code=500, detail=f"Failed to generate SLM RAG response: {e}")
         
         try:
-            save_sakhi_message(user_id, final_ans, target_lang)
+            await save_sakhi_message(user_id, final_ans, target_lang)
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"Failed to save Sakhi message: {e}")
         
@@ -523,7 +523,7 @@ async def sakhi_chat(req: ChatRequest):
         raise HTTPException(status_code=500, detail=f"Failed to generate medical response: {e}")
 
     try:
-        save_sakhi_message(user_id, final_ans, target_lang)
+        await save_sakhi_message(user_id, final_ans, target_lang)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to save Sakhi message: {e}")
 
@@ -568,7 +568,7 @@ async def sakhi_chat(req: ChatRequest):
 
 
 @app.post("/user/answers")
-def save_user_answers(req: UserAnswersRequest):
+async def save_user_answers(req: UserAnswersRequest):
     if not req.user_id:
         raise HTTPException(status_code=400, detail="user_id is required")
     if not req.answers:
@@ -581,7 +581,7 @@ def save_user_answers(req: UserAnswersRequest):
             raise HTTPException(status_code=400, detail="selected_options must be non-empty for each answer")
 
     try:
-        saved_count, _ = save_bulk_answers(
+        saved_count, _ = await save_bulk_answers(
             user_id=req.user_id,
             answers=[a.dict() for a in req.answers],
         )
@@ -594,12 +594,12 @@ def save_user_answers(req: UserAnswersRequest):
 
 
 @app.post("/user/relation")
-def set_user_relation(req: UpdateRelationRequest):
+async def set_user_relation(req: UpdateRelationRequest):
     if not req.user_id or not req.relation:
         raise HTTPException(status_code=400, detail="user_id and relation are required")
 
     try:
-        update_relation(req.user_id, req.relation)
+        await update_relation(req.user_id, req.relation)
     except ValueError as ve:
         raise HTTPException(status_code=400, detail=str(ve))
     except Exception as e:
@@ -609,12 +609,12 @@ def set_user_relation(req: UpdateRelationRequest):
 
 
 @app.post("/user/preferred-language")
-def set_user_preferred_language(req: UpdatePreferredLanguageRequest):
+async def set_user_preferred_language(req: UpdatePreferredLanguageRequest):
     if not req.user_id or not req.preferred_language:
         raise HTTPException(status_code=400, detail="user_id and preferred_language are required")
 
     try:
-        update_preferred_language(req.user_id, req.preferred_language)
+        await update_preferred_language(req.user_id, req.preferred_language)
     except ValueError as ve:
         raise HTTPException(status_code=400, detail=str(ve))
     except Exception as e:

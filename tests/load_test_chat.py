@@ -9,7 +9,7 @@ import os
 # Configuration
 BASE_URL = "http://72.61.228.9:8000/sakhi/chat" # Target URL provided by user
 TIMEOUT_SECONDS = 120.0 # Increased timeout for load
-USERS_FILE = "tests/test_users.json"
+USERS_FILE = "data/test_users.json"
 
 QUESTIONS = [
     "What should I eat during the first trimester of pregnancy?",

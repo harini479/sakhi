@@ -1,10 +1,10 @@
 # modules/user_answers.py
 from typing import List, Tuple
 
-from supabase_client import supabase_insert
+from supabase_client import async_supabase_insert
 
 
-def save_user_answer(user_id: str, question_key: str, selected_options: List[str]):
+async def save_user_answer(user_id: str, question_key: str, selected_options: List[str]):
     """
     Save a single answer row to sakhi_users_answer.
     """
@@ -21,10 +21,10 @@ def save_user_answer(user_id: str, question_key: str, selected_options: List[str
         "selected_options": selected_options,
     }
 
-    return supabase_insert("sakhi_users_answer", payload)
+    return await async_supabase_insert("sakhi_users_answer", payload)
 
 
-def save_bulk_answers(user_id: str, answers: List[dict]) -> Tuple[int, List]:
+async def save_bulk_answers(user_id: str, answers: List[dict]) -> Tuple[int, List]:
     """
     Save multiple answers for a user. Returns (saved_count, raw_results).
     """
@@ -38,7 +38,7 @@ def save_bulk_answers(user_id: str, answers: List[dict]) -> Tuple[int, List]:
         q_key = answer.get("question_key")
         opts = answer.get("selected_options")
 
-        result = save_user_answer(user_id, q_key, opts)
+        result = await save_user_answer(user_id, q_key, opts)
         results.append(result)
         saved += 1
 
