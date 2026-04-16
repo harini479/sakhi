@@ -7,6 +7,7 @@ import httpx
 from fastapi import HTTPException
 
 from modules.text_utils import truncate_response
+from modules.response_builder import client as openai_client, generate_smalltalk_response, generate_medical_response
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -184,14 +185,12 @@ class SLMClient:
             api_key: API key for authentication
             model_name: Model identifier
         """
-        self.endpoint_url = endpoint_url or os.getenv("SLM_ENDPOINT_URL")
+        # SLM endpoint disabled for latency. Always use OpenAI instead.
+        self.endpoint_url = None
         self.api_key = api_key or os.getenv("SLM_API_KEY")
         self.model_name = model_name or os.getenv("SLM_MODEL_NAME", "default-slm")
         
-        if self.endpoint_url:
-            logger.info(f"SLMClient initialized with endpoint: {self.endpoint_url}")
-        else:
-            logger.warning("SLMClient running in MOCK mode (no endpoint configured)")
+        logger.info("SLMClient initialized in OpenAI-only mode (SLM disabled)")
     
     def _build_system_instruction(self, mode: str, language: str, user_name: Optional[str]) -> str:
         """
@@ -234,12 +233,85 @@ class SLMClient:
             )
             
         return system_content
-    
+
+    async def _gpt_smalltalk_fallback(
+        self,
+        message: str,
+        language: str = "en",
+        history: Optional[List[Dict[str, str]]] = None,
+        user_name: Optional[str] = None,
+    ) -> str:
+        logger.info("SLM fallback: using GPT smalltalk response")
+        try:
+            return await generate_smalltalk_response(
+                prompt=message,
+                target_lang=language,
+                history=history,
+                user_name=user_name,
+            )
+        except Exception as e:
+            logger.error(f"GPT smalltalk fallback failed: {e}")
+            greeting = f"Hi {user_name}! " if user_name else "Hi! "
+            return truncate_response(f"{greeting}I am sorry, I couldn't generate a response right now.")
+
+    async def _gpt_medical_fallback(
+        self,
+        message: str,
+        language: str = "en",
+        history: Optional[List[Dict[str, str]]] = None,
+        user_name: Optional[str] = None,
+    ) -> str:
+        logger.info("SLM fallback: using GPT medical response")
+        try:
+            response_text, _kb = await generate_medical_response(
+                prompt=message,
+                target_lang=language,
+                history=history,
+                user_name=user_name,
+            )
+            return response_text
+        except Exception as e:
+            logger.error(f"GPT medical fallback failed: {e}")
+            return truncate_response("I am sorry, I couldn't generate a medical response right now.")
+
+    async def _gpt_intent_fallback(
+        self,
+        message: str,
+        language: str = "en",
+    ) -> str:
+        logger.info("SLM fallback: using GPT intent label generation")
+        try:
+            system_instruction = f"{SLM_INTENT_PROMPT}\nTARGET LANGUAGE: {language.upper()}"
+            final_question = f"""
+            {system_instruction}
+            
+            USER MESSAGE:
+            {message}
+            """
+            completion = await openai_client.chat.completions.create(
+                model="gpt-4o-mini",
+                messages=[
+                    {"role": "system", "content": system_instruction},
+                    {"role": "user", "content": message},
+                ],
+                temperature=0.0,
+                max_tokens=60,
+            )
+            intent_text = completion.choices[0].message.content.strip()
+            import re
+            intent_text = re.sub(r'(?i)\n\s*follow\s*-?\s*ups\s*:.*$', '', intent_text, flags=re.DOTALL).strip()
+            intent_text = re.sub(r'(?i)follow\s*-?\s*ups?.*', '', intent_text).strip()
+            return intent_text
+        except Exception as e:
+            logger.error(f"GPT intent fallback failed: {e}")
+            return f"Here is the info regarding '{message[:20]}...'"
+
     async def generate_chat(
         self,
         message: str,
         language: str = "en",
         user_name: Optional[str] = None,
+        history: Optional[List[Dict[str, str]]] = None,
     ) -> str:
         """
         Generate a direct chat response (no RAG context).
@@ -303,35 +375,25 @@ class SLMClient:
                     logger.info(f"SLM response received: {response_text[:100]}...")
                     return response_text
                     
-            except httpx.HTTPStatusError as e:
-                logger.error(f"SLM API error: {e.response.status_code} - {e.response.text}")
-                raise HTTPException(status_code=502, detail=f"SLM API error: {e.response.status_code}")
-            except httpx.TimeoutException:
-                logger.error("SLM API timeout")
-                raise HTTPException(status_code=504, detail="SLM API timeout")
+            except (httpx.HTTPStatusError, httpx.TimeoutException) as e:
+                logger.error(f"SLM API error or timeout: {e}")
+                logger.info("Falling back to GPT smalltalk response")
+                return await self._gpt_smalltalk_fallback(message, language, history, user_name)
             except Exception as e:
                 logger.error(f"Error calling SLM API: {e}")
-                raise HTTPException(status_code=500, detail=f"Error calling SLM: {str(e)}")
+                logger.info("Falling back to GPT smalltalk response")
+                return await self._gpt_smalltalk_fallback(message, language, history, user_name)
         
-        # Mock implementation (fallback if no endpoint)
-        greeting = f"Hi {user_name}! " if user_name else "Hi! "
-        mock_response = (
-            f"{greeting} (Mock Response) Meeru adigina '{message}' gurinchi simple ga cheppalante... "
-            f"Manam **IVF** process lo doctors help teesukovachu. Meeru **tension** padakandi. [Language: {language}]"
-        )
-        
-        # Truncate response to maximum 1024 characters
-        mock_response = truncate_response(mock_response)
-        
-        logger.info(f"SLM mock response: {mock_response[:100]}...")
-        return mock_response
-    
+        # Fallback to GPT when SLM endpoint is not configured
+        return await self._gpt_smalltalk_fallback(message, language, history, user_name)
+
     async def generate_rag_response(
         self,
         context: str,
         message: str,
         language: str = "en",
         user_name: Optional[str] = None,
+        history: Optional[List[Dict[str, str]]] = None,
     ) -> str:
         """
         Generate a RAG-enhanced response using retrieved context.
@@ -341,6 +403,7 @@ class SLMClient:
             message: User's message
             language: Target language for response
             user_name: User's name for personalization
+            history: Optional conversation history for fallback
             
         Returns:
             Generated response text incorporating the context
@@ -348,78 +411,67 @@ class SLMClient:
         logger.info(f"SLM generate_rag_response called - Message: '{message[:50]}...', Language: {language}")
         logger.info(f"Context length: {len(context)} characters")
         
-        if self.endpoint_url:
-            # Real API call to SLM endpoint for RAG
-            try:
-                async with httpx.AsyncClient(timeout=30.0) as client:
-                    # Build system instruction with guardrails
-                    system_instruction = self._build_system_instruction("rag", language, user_name)
-                    
-                    final_question = f"""
-                    {system_instruction}
-                    
-                    CONTEXT INFORMATION:
-                    {context}
-                    
-                    USER MESSAGE:
-                    {message}
-                    """
-                    
-                    payload = {
-                        "question": final_question,
-                        "chat_history": "",
-                    }
-                    
-                    # Prepare headers
-                    headers = {"Content-Type": "application/json"}
-                    if self.api_key and self.api_key != "your-api-key-if-needed":
-                        headers["Authorization"] = f"Bearer {self.api_key}"
-                    
-                    logger.info(f"Sending RAG request to SLM endpoint: {self.endpoint_url}")
-                    
-                    response = await client.post(
-                        self.endpoint_url,
-                        json=payload,
-                        headers=headers,
-                    )
-                    
-                    response.raise_for_status()
-                    result = response.json()
-                    
-                    # Extract response text (SLM returns {"reply": "..."})
-                    if isinstance(result, dict):
-                        response_text = result.get("reply") or result.get("response") or result.get("text") or result.get("message") or str(result)
-                    else:
-                        response_text = str(result)
-                    
-                    # Truncate response to maximum 1024 characters
-                    response_text = truncate_response(response_text)
-                    
-                    logger.info(f"SLM RAG response received: {response_text[:100]}...")
-                    return response_text
-                    
-            except httpx.HTTPStatusError as e:
-                logger.error(f"SLM API error: {e.response.status_code} - {e.response.text}")
-                raise HTTPException(status_code=502, detail=f"SLM API error: {e.response.status_code}")
-            except httpx.TimeoutException:
-                logger.error("SLM API timeout")
-                raise HTTPException(status_code=504, detail="SLM API timeout")
-            except Exception as e:
-                logger.error(f"Error calling SLM API: {e}")
-                raise HTTPException(status_code=500, detail=f"Error calling SLM: {str(e)}")
-        
-        # Mock implementation (fallback if no endpoint)
-        greeting = f"Hello {user_name}, " if user_name else "Hello, "
-        mock_response = (
-            f"{greeting} (Mock RAG) Meeru adigina '{message}' gurinchi info dorikindi. "
-            f"General ga **success rate** bagane untundi. [Language: {language}]"
-        )
-        
-        # Truncate response to maximum 1024 characters
-        mock_response = truncate_response(mock_response)
-        
-        logger.info(f"SLM mock RAG response: {mock_response[:100]}...")
-        return mock_response
+        # SLM endpoint disabled for latency. Use OpenAI directly instead.
+        if False:  # old SLM endpoint request code preserved for reference
+            if self.endpoint_url:
+                # Real API call to SLM endpoint for RAG
+                try:
+                    async with httpx.AsyncClient(timeout=30.0) as client:
+                        # Build system instruction with guardrails
+                        system_instruction = self._build_system_instruction("rag", language, user_name)
+                        
+                        final_question = f"""
+                        {system_instruction}
+                        
+                        CONTEXT INFORMATION:
+                        {context}
+                        
+                        USER MESSAGE:
+                        {message}
+                        """
+                        
+                        payload = {
+                            "question": final_question,
+                            "chat_history": "",
+                        }
+                        
+                        # Prepare headers
+                        headers = {"Content-Type": "application/json"}
+                        if self.api_key and self.api_key != "your-api-key-if-needed":
+                            headers["Authorization"] = f"Bearer {self.api_key}"
+                        
+                        logger.info(f"Sending RAG request to SLM endpoint: {self.endpoint_url}")
+                        
+                        response = await client.post(
+                            self.endpoint_url,
+                            json=payload,
+                            headers=headers,
+                        )
+                        
+                        response.raise_for_status()
+                        result = response.json()
+                        
+                        # Extract response text (SLM returns {"reply": "..."})
+                        if isinstance(result, dict):
+                            response_text = result.get("reply") or result.get("response") or result.get("text") or result.get("message") or str(result)
+                        else:
+                            response_text = str(result)
+                        
+                        # Truncate response to maximum 1024 characters
+                        response_text = truncate_response(response_text)
+                        
+                        logger.info(f"SLM RAG response received: {response_text[:100]}...")
+                        return response_text
+                        
+                except (httpx.HTTPStatusError, httpx.TimeoutException) as e:
+                    logger.error(f"SLM API error or timeout: {e}")
+                    logger.info("Falling back to GPT medical response")
+                    return await self._gpt_medical_fallback(message, language, history, user_name)
+                except Exception as e:
+                    logger.error(f"Error calling SLM API: {e}")
+                    logger.info("Falling back to GPT medical response")
+                    return await self._gpt_medical_fallback(message, language, history, user_name)
+        return await self._gpt_medical_fallback(message, language, history, user_name)
     
     def is_mock(self) -> bool:
         """
@@ -447,57 +499,56 @@ class SLMClient:
         """
         logger.info(f"SLM generate_intent_label called - Message: '{message[:30]}...'")
         
-        if self.endpoint_url:
-            try:
-                async with httpx.AsyncClient(timeout=10.0) as client:
-                    # Construct prompt
-                    system_instruction = f"{SLM_INTENT_PROMPT}\nTARGET LANGUAGE: {language.upper()}"
-                    
-                    final_question = f"""
-                    {system_instruction}
-                    
-                    USER MESSAGE:
-                    {message}
-                    """
-                    
-                    payload = {
-                        "question": final_question,
-                        "chat_history": "",
-                    }
-                    
-                    headers = {"Content-Type": "application/json"}
-                    if self.api_key and self.api_key != "your-api-key-if-needed":
-                        headers["Authorization"] = f"Bearer {self.api_key}"
+        # SLM endpoint disabled for latency. Use OpenAI directly instead.
+        if False:  # old SLM endpoint request code preserved for reference
+            if self.endpoint_url:
+                try:
+                    async with httpx.AsyncClient(timeout=10.0) as client:
+                        # Construct prompt
+                        system_instruction = f"{SLM_INTENT_PROMPT}\nTARGET LANGUAGE: {language.upper()}"
                         
-                    response = await client.post(
-                        self.endpoint_url,
-                        json=payload,
-                        headers=headers,
-                    )
-                    
-                    response.raise_for_status()
-                    result = response.json()
-                    
-                    if isinstance(result, dict):
-                        intent_text = result.get("reply") or result.get("response") or result.get("text") or str(result)
-                    else:
-                        intent_text = str(result)
+                        final_question = f"""
+                        {system_instruction}
                         
-                    # CLEANUP: Remove "Follow ups" and anything after it
-                    import re
-                    intent_text = re.sub(r'(?i)\n\s*follow\s*-?\s*ups\s*:.*$', '', intent_text, flags=re.DOTALL).strip()
-                    # Also generic "Follow up" if present
-                    intent_text = re.sub(r'(?i)follow\s*-?\s*ups?.*', '', intent_text).strip()
+                        USER MESSAGE:
+                        {message}
+                        """
                         
-                    return intent_text.strip()
-                    
-            except Exception as e:
-                logger.error(f"Error generating intent label: {e}")
-                # Fallback to simple generic string if SLM fails
-                return "Here is the information you requested."
-        
-        # Mock mode fallback
-        return f"Here is the info regarding '{message[:20]}...'"
+                        payload = {
+                            "question": final_question,
+                            "chat_history": "",
+                        }
+                        
+                        headers = {"Content-Type": "application/json"}
+                        if self.api_key and self.api_key != "your-api-key-if-needed":
+                            headers["Authorization"] = f"Bearer {self.api_key}"
+                            
+                        response = await client.post(
+                            self.endpoint_url,
+                            json=payload,
+                            headers=headers,
+                        )
+                        
+                        response.raise_for_status()
+                        result = response.json()
+                        
+                        if isinstance(result, dict):
+                            intent_text = result.get("reply") or result.get("response") or result.get("text") or str(result)
+                        else:
+                            intent_text = str(result)
+                            
+                        # CLEANUP: Remove "Follow ups" and anything after it
+                        import re
+                        intent_text = re.sub(r'(?i)\n\s*follow\s*-?\s*ups\s*:.*$', '', intent_text, flags=re.DOTALL).strip()
+                        # Also generic "Follow up" if present
+                        intent_text = re.sub(r'(?i)follow\s*-?\s*ups?.*', '', intent_text).strip()
+                            
+                        return intent_text.strip()
+                except Exception as e:
+                    logger.error(f"Error generating intent label: {e}")
+                    logger.info("Falling back to GPT intent label generation")
+                    return await self._gpt_intent_fallback(message, language)
+        return await self._gpt_intent_fallback(message, language)
 
 
 # Module-level singleton instance

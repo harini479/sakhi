@@ -3,7 +3,6 @@ from fastapi import FastAPI, HTTPException, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 import asyncio
-
 from modules.user_profile import (
     create_user,
     update_preferred_language,
@@ -377,6 +376,7 @@ async def sakhi_chat(req: ChatRequest, background_tasks: BackgroundTasks):
                 message=req.message,
                 language=target_lang,
                 user_name=user_name,
+                history=history,
             )
 
             # HARD ENFORCEMENT: Tinglish check for SLM
@@ -440,6 +440,7 @@ async def sakhi_chat(req: ChatRequest, background_tasks: BackgroundTasks):
                 message=req.message, # Keep original message for personality/tone matching
                 language=effective_lang,
                 user_name=user_name,
+                history=history,
             )
 
             # FORCE REWRITE

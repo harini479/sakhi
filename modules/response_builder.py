@@ -248,7 +248,7 @@ async def force_rewrite_to_tinglish(text: str, user_name: Optional[str] = None) 
             rewritten_followups = f"\n\n Follow ups :\n{follow_ups_content}"
 
     # 4. COMBINE
-    return rewritten_body + rewritten_followups
+    return (rewritten_body + rewritten_followups).rstrip()
 
 async def force_rewrite_to_telugu(text: str, user_name: Optional[str] = None) -> str:
     """
@@ -334,7 +334,7 @@ async def force_rewrite_to_telugu(text: str, user_name: Optional[str] = None) ->
             print(f"Error re-writing Telugu follow-ups: {e}")
             rewritten_followups = f"\n\n Follow ups :\n{follow_ups_content}"
 
-    return rewritten_body + rewritten_followups
+    return (rewritten_body + rewritten_followups).rstrip()
 
 def _friendly_name(name: Optional[str]) -> Optional[str]:
     if not name:
@@ -451,8 +451,8 @@ async def generate_smalltalk_response(
         )
         response_text = completion.choices[0].message.content.strip()
         
-        # Truncate
-        response_text = truncate_response(response_text)
+        # Truncate and strip trailing whitespace/newlines
+        response_text = truncate_response(response_text).rstrip()
 
         # HARD ENFORCEMENT: Tinglish check
         if target_lang.lower() == "tinglish":
@@ -537,8 +537,8 @@ async def generate_medical_response(
         response_text = completion.choices[0].message.content.strip()
         t_llm_e = time.time()
         
-        # Truncate
-        response_text = truncate_response(response_text)
+        # Truncate and strip trailing whitespace/newlines
+        response_text = truncate_response(response_text).rstrip()
         
         # HARD ENFORCEMENT: Tinglish check
         t_lang_s = time.time()
