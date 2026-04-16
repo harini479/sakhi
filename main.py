@@ -1,5 +1,5 @@
 # main.py
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 import asyncio
@@ -24,7 +24,9 @@ from modules.response_builder import (
     is_mostly_english,
     force_rewrite_to_tinglish,
     force_rewrite_to_telugu,
+    # process_background_followups,
 )
+
 from modules.conversation import save_user_message, save_sakhi_message, get_last_messages
 from modules.user_answers import save_bulk_answers
 from modules.model_gateway import get_model_gateway, Route
@@ -176,7 +178,7 @@ async def register_user(req: RegisterRequest):
 
 
 @app.post("/sakhi/chat")
-async def sakhi_chat(req: ChatRequest):
+async def sakhi_chat(req: ChatRequest, background_tasks: BackgroundTasks):
     # 1. Resolve or Create User
     user = None
     if req.user_id:
@@ -504,6 +506,20 @@ async def sakhi_chat(req: ChatRequest):
             print(f"Response Payload: {response_payload}")
         except UnicodeEncodeError:
             print(f"Response Payload sent (contains special characters)")
+            
+        # # BACKGROUND TASK: Generate answers for follow-ups
+        # from modules.text_utils import extract_followup_questions
+        # follow_ups = extract_followup_questions(final_ans)
+        # if follow_ups:
+        #     background_tasks.add_task(
+        #         process_background_followups,
+        #         follow_up_questions=follow_ups,
+        #         user_id=user_id,
+        #         user_name=user_name,
+        #         target_lang=target_lang,
+        #         history=history
+        #     )
+            
         return response_payload
 
     # ===== ROUTE 3: OPENAI_RAG (Complex medical, ambiguous, or default queries) =====
@@ -564,6 +580,20 @@ async def sakhi_chat(req: ChatRequest):
         print(f"Response Payload: {response_payload}")
     except UnicodeEncodeError:
         print(f"Response Payload sent (contains special characters)")
+        
+    # # BACKGROUND TASK: Generate answers for follow-ups
+    # from modules.text_utils import extract_followup_questions
+    # follow_ups = extract_followup_questions(final_ans)
+    # if follow_ups:
+    #     background_tasks.add_task(
+    #         process_background_followups,
+    #         follow_up_questions=follow_ups,
+    #         user_id=user_id,
+    #         user_name=user_name,
+    #         target_lang=target_lang,
+    #         history=history
+    #     )
+        
     return response_payload
 
 

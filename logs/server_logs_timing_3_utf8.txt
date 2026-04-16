@@ -1,0 +1,613 @@
+﻿py : INFO:modules.model_gateway:Initializing ModelGateway with anchor vectors...
+At line:1 char:209
++ ... NG="utf-8"; py -m uvicorn main:app --host 0.0.0.0 --port 8000 > serve ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (INFO:modules.mo...chor vectors...:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:modules.model_gateway:Computing granular anchors for Simple Medical categories...
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:modules.model_gateway:ModelGateway initialized successfully
+INFO:modules.slm_client:SLMClient initialized with endpoint: http://localhost:5000/chat
+INFO:     Started server process [38420]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+INFO:httpx:HTTP Request: GET https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?select=*&phone_number=eq.7207180691 
+"HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?select=*&phone_number=eq.9398203083 
+"HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?select=*&phone_number=eq.3232312321 
+"HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?select=*&phone_number=eq.9550400031 
+"HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?select=*&phone_number=eq.7702601181 
+"HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?select=*&phone_number=eq.6301055103 
+"HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?select=*&phone_number=eq.7671070803 
+"HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://srv1152901.hstgr.cloud/rest/v1/sakhi_chat_states?select=context&user_id=eq.53f6fd9
+a-09f3-4332-84d5-db2d30dddb27 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?select=*&phone_number=eq.9178973103 
+"HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?select=*&phone_number=eq.8143630515 
+"HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://srv1152901.hstgr.cloud/rest/v1/sakhi_chat_states?select=context&user_id=eq.5614b1b
+1-4ab6-4903-8514-c03b37025657 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://srv1152901.hstgr.cloud/rest/v1/sakhi_chat_states?select=context&user_id=eq.c81dfc3
+9-ef4c-47d8-b258-f184b19647d4 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://srv1152901.hstgr.cloud/rest/v1/sakhi_chat_states?select=context&user_id=eq.9659693
+5-3323-42f4-8acd-ccfccfece540 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://srv1152901.hstgr.cloud/rest/v1/sakhi_chat_states?select=context&user_id=eq.e40dd91
+4-daed-46c6-93b9-93af2c939fae "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://srv1152901.hstgr.cloud/rest/v1/sakhi_chat_states?select=context&user_id=eq.9c290e8
+b-1cf4-4847-90a3-97783b171490 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://srv1152901.hstgr.cloud/rest/v1/sakhi_chat_states?select=context&user_id=eq.3e7331f
+a-7476-4c18-96c0-66d7499e6d11 "HTTP/1.1 200 OK"
+INFO:modules.guardrails:Out of scope detected: \b(travel|vacation|hotel|flight booking|tourist)\b
+INFO:httpx:HTTP Request: GET https://srv1152901.hstgr.cloud/rest/v1/sakhi_chat_states?select=context&user_id=eq.f3d352f
+0-4b1e-4286-b573-7732988c2fd7 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/sakhi_conversations "HTTP/1.1 201 Created"
+INFO:modules.slm_client:SLM generate_intent_label called - Message: 'What should I eat during the f...'
+INFO:httpx:HTTP Request: GET https://srv1152901.hstgr.cloud/rest/v1/sakhi_chat_states?select=context&user_id=eq.b4a0800
+c-f7ee-40f1-b149-c6cecdc5a3f9 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/sakhi_conversations "HTTP/1.1 201 Created"
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/sakhi_conversations "HTTP/1.1 201 Created"
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/sakhi_conversations "HTTP/1.1 201 Created"
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/sakhi_conversations "HTTP/1.1 201 Created"
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/sakhi_conversations "HTTP/1.1 201 Created"
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/sakhi_conversations "HTTP/1.1 201 Created"
+INFO:httpx:HTTP Request: GET https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?select=*&phone_number=eq.9848048284 
+"HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?select=*&phone_number=eq.7672024272 
+"HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?select=*&phone_number=eq.9346101504 
+"HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/sakhi_conversations "HTTP/1.1 201 Created"
+INFO:httpx:HTTP Request: GET https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?select=*&phone_number=eq.7416308705 
+"HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?select=*&phone_number=eq.6302334735 
+"HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?select=*&phone_number=eq.9618325208 
+"HTTP/1.1 200 OK"
+INFO:modules.slm_client:SLM generate_intent_label called - Message: 'Can I drink coffee while pregn...'
+INFO:modules.slm_client:SLM generate_intent_label called - Message: 'How long does it take to recov...'
+INFO:modules.slm_client:SLM generate_intent_label called - Message: 'What are the risks of gestatio...'
+INFO:modules.slm_client:SLM generate_intent_label called - Message: 'How can I relieve morning sick...'
+INFO:modules.slm_client:SLM generate_intent_label called - Message: 'When should I start feeling th...'
+INFO:modules.slm_client:SLM generate_intent_label called - Message: 'Is it normal to have swelling ...'
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/sakhi_conversations "HTTP/1.1 201 Created"
+INFO:modules.slm_client:SLM generate_intent_label called - Message: 'What vitamins are essential fo...'
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/sakhi_conversations "HTTP/1.1 201 Created"
+INFO:httpx:HTTP Request: GET https://srv1152901.hstgr.cloud/rest/v1/sakhi_chat_states?select=context&user_id=eq.4740434
+4-4cb5-4bd3-8665-2b9d294cf85f "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://srv1152901.hstgr.cloud/rest/v1/sakhi_chat_states?select=context&user_id=eq.f7b74ba
+4-4404-4de2-a452-3f4701e791e3 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://srv1152901.hstgr.cloud/rest/v1/sakhi_chat_states?select=context&user_id=eq.d6361ef
+3-7dd3-4d22-bf88-0d55d0d57c17 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://srv1152901.hstgr.cloud/rest/v1/sakhi_chat_states?select=context&user_id=eq.45c956a
+5-3ee3-47ba-9ea4-b08b4819676c "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://srv1152901.hstgr.cloud/rest/v1/sakhi_chat_states?select=context&user_id=eq.6821d95
+b-0554-491a-8486-030aa44153f5 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://srv1152901.hstgr.cloud/rest/v1/sakhi_chat_states?select=context&user_id=eq.5200b70
+b-45b9-4828-93c7-a19080015d8c "HTTP/1.1 200 OK"
+DEBUG: User=53f6fd9a-09f3-4332-84d5-db2d30dddb27, Name=Logan, Gender=Male, Location=Andhra pradesh
+DEBUG: User=5614b1b1-4ab6-4903-8514-c03b37025657, Name=Abhiram, Gender=male, Location=Vizag
+DEBUG: User=c81dfc39-ef4c-47d8-b258-f184b19647d4, Name=deks, Gender=Hello, Location=Hyderabad
+DEBUG: User=96596935-3323-42f4-8acd-ccfccfece540, Name=Satwik, Gender=Male, Location=Vizag
+DEBUG: User=9c290e8b-1cf4-4847-90a3-97783b171490, Name=Jatin, Gender=Male, Location=Vizag
+DEBUG: User=b4a0800c-f7ee-40f1-b149-c6cecdc5a3f9, Name=Jashwanth, Gender=Male, Location=Vizag
+DEBUG: User=e40dd914-daed-46c6-93b9-93af2c939fae, Name=Tejaswini, Gender=Female, Location=Vizag
+DEBUG: User=f3d352f0-4b1e-4286-b573-7732988c2fd7, Name=Sudheer, Gender=Male, Location=PM palem
+DEBUG: User=3e7331fa-7476-4c18-96c0-66d7499e6d11, Name=Deekshith, Gender=Male, Location=Vizag
+DEBUG: User=5200b70b-45b9-4828-93c7-a19080015d8c, Name=yesesvee, Gender=male, Location=Vizag
+DEBUG: User=f7b74ba4-4404-4de2-a452-3f4701e791e3, Name=Manognya, Gender=Female, Location=Visakhapatnam
+DEBUG: User=6821d95b-0554-491a-8486-030aa44153f5, Name=Harini, Gender=Female, Location=Vizag
+DEBUG: User=45c956a5-3ee3-47ba-9ea4-b08b4819676c, Name=Anji, Gender=male, Location=Ananthapur
+DEBUG: User=47404344-4cb5-4bd3-8665-2b9d294cf85f, Name=Deepthi, Gender=Female, Location=Yy
+DEBUG: User=d6361ef3-7dd3-4d22-bf88-0d55d0d57c17, Name=Vissu, Gender=Male, Location=Vizag
+INFO:     127.0.0.1:53804 - "POST /sakhi/chat HTTP/1.1" 200 OK
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/sakhi_conversations "HTTP/1.1 201 Created"
+INFO:modules.slm_client:SLM generate_intent_label called - Message: 'Is it safe to exercise during ...'
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/sakhi_conversations "HTTP/1.1 201 Created"
+INFO:modules.slm_client:SLM generate_intent_label called - Message: 'What are the early signs of la...'
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/sakhi_conversations "HTTP/1.1 201 Created"
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/sakhi_conversations "HTTP/1.1 201 Created"
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/sakhi_conversations "HTTP/1.1 201 Created"
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/sakhi_conversations "HTTP/1.1 201 Created"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+INFO:modules.slm_client:SLM generate_intent_label called - Message: 'How do I know if my baby is la...'
+INFO:modules.slm_client:SLM generate_intent_label called - Message: 'How much weight should I expec...'
+INFO:modules.slm_client:SLM generate_intent_label called - Message: 'What foods should I avoid whil...'
+INFO:modules.slm_client:SLM generate_intent_label called - Message: 'What is the difference between...'
+INFO:modules.translation_service:Translated 'How can I relieve morning sick...' to 'How can I relieve morning sick...'
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+INFO:modules.translation_service:Translated 'When should I start feeling th...' to 'When should I start feeling th...'
+INFO:modules.translation_service:Translated 'Can I drink coffee while pregn...' to 'Can I drink coffee while pregn...'
+INFO:modules.translation_service:Translated 'What are the risks of gestatio...' to 'What are the risks of gestatio...'
+INFO:modules.translation_service:Translated 'How long does it take to recov...' to 'How long does it take to recov...'
+INFO:modules.translation_service:Translated 'What should I eat during the f...' to 'What should I eat during the f...'
+INFO:modules.translation_service:Translated 'Is it normal to have swelling ...' to 'Is it normal to have swelling ...'
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST http://localhost:5000/chat "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST http://localhost:5000/chat "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST http://localhost:5000/chat "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST http://localhost:5000/chat "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST http://localhost:5000/chat "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST http://localhost:5000/chat "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST http://localhost:5000/chat "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:modules.model_gateway:Query: 'What are the risks of gestational diabetes?...'
+INFO:modules.model_gateway:Similarity scores - Small Talk: 0.015, Medical Simple (PREGNANCY): 0.408, Medical Complex: 
+0.363, Facility Info: 0.116
+INFO:modules.model_gateway:ÔåÆ Routing to: OPENAI_RAG (low confidence, defaulting to safe option)
+INFO:modules.model_gateway:Query: 'What should I eat during the first trimester of pr...'
+INFO:modules.model_gateway:Similarity scores - Small Talk: 0.094, Medical Simple (PREGNANCY): 0.532, Medical Complex: 
+0.324, Facility Info: 0.072
+INFO:modules.model_gateway:ÔåÆ Routing to: SLM_RAG (simple medical query)
+INFO:modules.model_gateway:Query: 'Can I drink coffee while pregnant?...'
+INFO:modules.model_gateway:Similarity scores - Small Talk: 0.136, Medical Simple (PREGNANCY): 0.458, Medical Complex: 
+0.295, Facility Info: 0.095
+INFO:modules.model_gateway:ÔåÆ Routing to: SLM_RAG (simple medical query)
+INFO:modules.model_gateway:Query: 'How long does it take to recover from a C-section?...'
+INFO:modules.model_gateway:Similarity scores - Small Talk: 0.069, Medical Simple (C_SECTION): 0.683, Medical Complex: 
+0.246, Facility Info: 0.133
+INFO:modules.model_gateway:ÔåÆ Routing to: SLM_RAG (simple medical query)
+INFO:modules.model_gateway:Query: 'When should I start feeling the baby move?...'
+INFO:modules.model_gateway:Similarity scores - Small Talk: 0.111, Medical Simple (PREGNANCY): 0.362, Medical Complex: 
+0.331, Facility Info: 0.127
+INFO:modules.model_gateway:ÔåÆ Routing to: OPENAI_RAG (low confidence, defaulting to safe option)
+INFO:modules.model_gateway:Query: 'How can I relieve morning sickness naturally?...'
+INFO:modules.model_gateway:Similarity scores - Small Talk: 0.167, Medical Simple (GENERAL_HEALTH): 0.482, Medical 
+Complex: 0.319, Facility Info: 0.165
+INFO:modules.model_gateway:ÔåÆ Routing to: SLM_RAG (simple medical query)
+INFO:httpx:HTTP Request: GET 
+https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?select=*&user_id=eq.5614b1b1-4ab6-4903-8514-c03b37025657 "HTTP/1.1 
+200 OK"
+INFO:httpx:HTTP Request: GET 
+https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?select=*&user_id=eq.53f6fd9a-09f3-4332-84d5-db2d30dddb27 "HTTP/1.1 
+200 OK"
+INFO:httpx:HTTP Request: GET 
+https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?select=*&user_id=eq.e40dd914-daed-46c6-93b9-93af2c939fae "HTTP/1.1 
+200 OK"
+INFO:httpx:HTTP Request: GET 
+https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?select=*&user_id=eq.9c290e8b-1cf4-4847-90a3-97783b171490 "HTTP/1.1 
+200 OK"
+INFO:httpx:HTTP Request: GET 
+https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?select=*&user_id=eq.f3d352f0-4b1e-4286-b573-7732988c2fd7 "HTTP/1.1 
+200 OK"
+INFO:httpx:HTTP Request: GET 
+https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?select=*&user_id=eq.c81dfc39-ef4c-47d8-b258-f184b19647d4 "HTTP/1.1 
+200 OK"
+INFO:httpx:HTTP Request: GET https://srv1152901.hstgr.cloud/rest/v1/sakhi_conversations?select=user_id,message_text,mes
+sage_type,language,created_at&user_id=eq.5614b1b1-4ab6-4903-8514-c03b37025657&limit=50 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://srv1152901.hstgr.cloud/rest/v1/sakhi_conversations?select=user_id,message_text,mes
+sage_type,language,created_at&user_id=eq.9c290e8b-1cf4-4847-90a3-97783b171490&limit=50 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://srv1152901.hstgr.cloud/rest/v1/sakhi_conversations?select=user_id,message_text,mes
+sage_type,language,created_at&user_id=eq.53f6fd9a-09f3-4332-84d5-db2d30dddb27&limit=50 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://srv1152901.hstgr.cloud/rest/v1/sakhi_conversations?select=user_id,message_text,mes
+sage_type,language,created_at&user_id=eq.f3d352f0-4b1e-4286-b573-7732988c2fd7&limit=50 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+INFO:modules.translation_service:Translated 'What vitamins are essential fo...' to 'What vitamins are essential fo...'
+INFO:modules.translation_service:Translated 'How much weight should I expec...' to 'How much weight should I expec...'
+INFO:httpx:HTTP Request: GET https://srv1152901.hstgr.cloud/rest/v1/sakhi_conversations?select=user_id,message_text,mes
+sage_type,language,created_at&user_id=eq.c81dfc39-ef4c-47d8-b258-f184b19647d4&limit=50 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://srv1152901.hstgr.cloud/rest/v1/sakhi_conversations?select=user_id,message_text,mes
+sage_type,language,created_at&user_id=eq.e40dd914-daed-46c6-93b9-93af2c939fae&limit=50 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST http://localhost:5000/chat "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:modules.translation_service:Translated 'Is it safe to exercise during ...' to 'Is it safe to exercise during ...'
+INFO:modules.translation_service:Translated 'What foods should I avoid whil...' to 'What foods should I avoid whil...'
+INFO:httpx:HTTP Request: POST http://localhost:5000/chat "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST http://localhost:5000/chat "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+INFO:modules.translation_service:Translated 'What is the difference between...' to 'What is the difference between...'
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:modules.model_gateway:Query: 'Is it normal to have swelling in my feet during pr...'
+INFO:modules.model_gateway:Similarity scores - Small Talk: 0.094, Medical Simple (PREGNANCY): 0.396, Medical Complex: 
+0.383, Facility Info: 0.108
+INFO:modules.model_gateway:ÔåÆ Routing to: OPENAI_RAG (low confidence, defaulting to safe option)
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/rpc/hierarchical_search "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/rpc/hierarchical_search "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST http://localhost:5000/chat "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST http://localhost:5000/chat "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+INFO:modules.translation_service:Translated 'What are the early signs of la...' to 'What are the early signs of la...'
+INFO:httpx:HTTP Request: GET 
+https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?select=*&user_id=eq.96596935-3323-42f4-8acd-ccfccfece540 "HTTP/1.1 
+200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:modules.model_gateway:Query: 'What vitamins are essential for prenatal care?...'
+INFO:modules.model_gateway:Similarity scores - Small Talk: 0.092, Medical Simple (NUTRITION_AND_TESTS): 0.640, Medical 
+Complex: 0.298, Facility Info: 0.175
+INFO:modules.model_gateway:ÔåÆ Routing to: SLM_RAG (simple medical query)
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET 
+https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?select=*&user_id=eq.b4a0800c-f7ee-40f1-b149-c6cecdc5a3f9 "HTTP/1.1 
+200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://srv1152901.hstgr.cloud/rest/v1/sakhi_conversations?select=user_id,message_text,mes
+sage_type,language,created_at&user_id=eq.96596935-3323-42f4-8acd-ccfccfece540&limit=50 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/rpc/match_faq "HTTP/1.1 200 OK"
+INFO:modules.slm_client:SLM generate_rag_response called - Message: 'Can I drink coffee while pregnant?...', Language: 
+English
+INFO:modules.slm_client:Context length: 7126 characters
+INFO:modules.slm_client:Sending RAG request to SLM endpoint: http://localhost:5000/chat
+INFO:modules.translation_service:Translated 'How do I know if my baby is la...' to 'How do I know if my baby is la...'
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/rpc/hierarchical_search "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/rpc/hierarchical_search "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/rpc/match_faq "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST http://localhost:5000/chat "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST http://localhost:5000/chat "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://srv1152901.hstgr.cloud/rest/v1/sakhi_conversations?select=user_id,message_text,mes
+sage_type,language,created_at&user_id=eq.b4a0800c-f7ee-40f1-b149-c6cecdc5a3f9&limit=50 "HTTP/1.1 200 OK"
+INFO:modules.model_gateway:Query: 'What are the early signs of labor?...'
+INFO:modules.model_gateway:Similarity scores - Small Talk: 0.110, Medical Simple (NATURAL_BIRTH): 0.428, Medical 
+Complex: 0.459, Facility Info: 0.128
+INFO:modules.model_gateway:ÔåÆ Routing to: OPENAI_RAG (complex medical or default)
+INFO:modules.model_gateway:Query: 'How much weight should I expect to gain during pre...'
+INFO:modules.model_gateway:Similarity scores - Small Talk: 0.007, Medical Simple (PREGNANCY): 0.469, Medical Complex: 
+0.263, Facility Info: 0.047
+INFO:modules.model_gateway:ÔåÆ Routing to: SLM_RAG (simple medical query)
+INFO:modules.model_gateway:Query: 'Is it safe to exercise during pregnancy?...'
+INFO:modules.model_gateway:Similarity scores - Small Talk: 0.069, Medical Simple (PREGNANCY): 0.591, Medical Complex: 
+0.340, Facility Info: 0.111
+INFO:modules.model_gateway:ÔåÆ Routing to: SLM_RAG (simple medical query)
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/rpc/hierarchical_search "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/rpc/hierarchical_search "HTTP/1.1 200 OK"
+INFO:modules.model_gateway:Query: 'What foods should I avoid while breastfeeding?...'
+INFO:modules.model_gateway:Similarity scores - Small Talk: 0.032, Medical Simple (POSTPARTUM): 0.397, Medical Complex: 
+0.275, Facility Info: 0.053
+INFO:modules.model_gateway:ÔåÆ Routing to: OPENAI_RAG (low confidence, defaulting to safe option)
+INFO:httpx:HTTP Request: GET 
+https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?select=*&user_id=eq.45c956a5-3ee3-47ba-9ea4-b08b4819676c "HTTP/1.1 
+200 OK"
+INFO:httpx:HTTP Request: GET 
+https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?select=*&user_id=eq.47404344-4cb5-4bd3-8665-2b9d294cf85f "HTTP/1.1 
+200 OK"
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/rpc/match_faq "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/rpc/match_faq "HTTP/1.1 200 OK"
+INFO:modules.slm_client:SLM generate_rag_response called - Message: 'How long does it take to recover from a 
+C-section?...', Language: English
+INFO:modules.slm_client:Context length: 8486 characters
+INFO:modules.slm_client:Sending RAG request to SLM endpoint: http://localhost:5000/chat
+INFO:httpx:HTTP Request: GET 
+https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?select=*&user_id=eq.5200b70b-45b9-4828-93c7-a19080015d8c "HTTP/1.1 
+200 OK"
+INFO:httpx:HTTP Request: GET 
+https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?select=*&user_id=eq.f7b74ba4-4404-4de2-a452-3f4701e791e3 "HTTP/1.1 
+200 OK"
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/rpc/match_faq "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/rpc/match_faq "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://srv1152901.hstgr.cloud/rest/v1/sakhi_conversations?select=user_id,message_text,mes
+sage_type,language,created_at&user_id=eq.45c956a5-3ee3-47ba-9ea4-b08b4819676c&limit=50 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://srv1152901.hstgr.cloud/rest/v1/sakhi_conversations?select=user_id,message_text,mes
+sage_type,language,created_at&user_id=eq.47404344-4cb5-4bd3-8665-2b9d294cf85f&limit=50 "HTTP/1.1 200 OK"
+INFO:modules.slm_client:SLM generate_rag_response called - Message: 'What should I eat during the first trimester of 
+pr...', Language: English
+INFO:modules.slm_client:Context length: 2748 characters
+INFO:modules.slm_client:Sending RAG request to SLM endpoint: http://localhost:5000/chat
+INFO:modules.slm_client:SLM generate_rag_response called - Message: 'How can I relieve morning sickness 
+naturally?...', Language: English
+INFO:modules.slm_client:Context length: 2876 characters
+INFO:modules.slm_client:Sending RAG request to SLM endpoint: http://localhost:5000/chat
+INFO:modules.model_gateway:Query: 'How do I know if my baby is latching correctly dur...'
+INFO:modules.model_gateway:Similarity scores - Small Talk: 0.108, Medical Simple (POSTPARTUM): 0.348, Medical Complex: 
+0.257, Facility Info: 0.146
+INFO:modules.model_gateway:ÔåÆ Routing to: OPENAI_RAG (low confidence, defaulting to safe option)
+INFO:modules.model_gateway:Query: 'What is the difference between IVF and IUI?...'
+INFO:modules.model_gateway:Similarity scores - Small Talk: 0.085, Medical Simple (IUI): 0.715, Medical Complex: 0.166, 
+Facility Info: 0.158
+INFO:modules.model_gateway:ÔåÆ Routing to: SLM_RAG (simple medical query)
+INFO:httpx:HTTP Request: GET https://srv1152901.hstgr.cloud/rest/v1/sakhi_conversations?select=user_id,message_text,mes
+sage_type,language,created_at&user_id=eq.5200b70b-45b9-4828-93c7-a19080015d8c&limit=50 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET 
+https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?select=*&user_id=eq.d6361ef3-7dd3-4d22-bf88-0d55d0d57c17 "HTTP/1.1 
+200 OK"
+INFO:httpx:HTTP Request: GET 
+https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?select=*&user_id=eq.6821d95b-0554-491a-8486-030aa44153f5 "HTTP/1.1 
+200 OK"
+INFO:httpx:HTTP Request: GET https://srv1152901.hstgr.cloud/rest/v1/sakhi_conversations?select=user_id,message_text,mes
+sage_type,language,created_at&user_id=eq.f7b74ba4-4404-4de2-a452-3f4701e791e3&limit=50 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/rpc/hierarchical_search "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/rpc/hierarchical_search "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://srv1152901.hstgr.cloud/rest/v1/sakhi_conversations?select=user_id,message_text,mes
+sage_type,language,created_at&user_id=eq.d6361ef3-7dd3-4d22-bf88-0d55d0d57c17&limit=50 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/rpc/match_faq "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/rpc/match_faq "HTTP/1.1 200 OK"
+INFO:modules.slm_client:SLM generate_rag_response called - Message: 'What vitamins are essential for prenatal 
+care?...', Language: English
+INFO:modules.slm_client:Context length: 2673 characters
+INFO:modules.slm_client:Sending RAG request to SLM endpoint: http://localhost:5000/chat
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/rpc/hierarchical_search "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://srv1152901.hstgr.cloud/rest/v1/sakhi_conversations?select=user_id,message_text,mes
+sage_type,language,created_at&user_id=eq.6821d95b-0554-491a-8486-030aa44153f5&limit=50 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/rpc/match_faq "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/rpc/hierarchical_search "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/rpc/hierarchical_search "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/rpc/hierarchical_search "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/rpc/match_faq "HTTP/1.1 200 OK"
+INFO:modules.slm_client:SLM generate_rag_response called - Message: 'Is it safe to exercise during pregnancy?...', 
+Language: English
+INFO:modules.slm_client:Context length: 3460 characters
+INFO:modules.slm_client:Sending RAG request to SLM endpoint: http://localhost:5000/chat
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/rpc/match_faq "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/rpc/match_faq "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/embeddings "HTTP/1.1 200 OK"
+INFO:modules.slm_client:SLM generate_rag_response called - Message: 'How much weight should I expect to gain during 
+pre...', Language: English
+INFO:modules.slm_client:Context length: 7463 characters
+INFO:modules.slm_client:Sending RAG request to SLM endpoint: http://localhost:5000/chat
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST http://localhost:5000/chat "HTTP/1.1 200 OK"
+DEBUG: Final user_name passed to LLM: 'Abhiram'
+DEBUG: Final user_name passed to LLM: 'Logan'
+DEBUG: Final user_name passed to LLM: 'Tejaswini'
+DEBUG: Final user_name passed to LLM: 'Jatin'
+DEBUG: Final user_name passed to LLM: 'Sudheer'
+DEBUG: Final user_name passed to LLM: 'deks'
+Querying: Can I drink coffee while pregnant?...
+Querying: When should I start feeling the baby move?...
+Querying: How long does it take to recover from a C-section?...
+Querying: How can I relieve morning sickness naturally?...
+Querying: What should I eat during the first trimester of pregnancy?...
+Querying: What are the risks of gestational diabetes?...
+DEBUG: Final user_name passed to LLM: 'Satwik'
+DEBUG: Final user_name passed to LLM: 'Jashwanth'
+Querying: Is it normal to have swelling in my feet during pregnancy?...
+Querying: What vitamins are essential for prenatal care?...
+DEBUG: Final user_name passed to LLM: 'Anji'
+DEBUG: Final user_name passed to LLM: 'Deepthi'
+DEBUG: Final user_name passed to LLM: 'yesesvee'
+DEBUG: Final user_name passed to LLM: 'Manognya'
+Querying: What are the early signs of labor?...
+Querying: How much weight should I expect to gain during pregnancy?...
+DEBUG: Final user_name passed to LLM: 'Vissu'
+DEBUG: Final user_name passed to LLM: 'Harini'
+Querying: Is it safe to exercise during pregnancy?...
+Querying: How do I know if my baby is latching correctly during breastfeeding?...
+Querying: What is the difference between IVF and IUI?...
+Querying: What foods should I avoid while breastfeeding?...
+[TIMING] Medical RAG: 0.97s | LLM Generation: 2.57s | Translation: 0.00s | Total Med_Gen: 3.55s
+INFO:modules.slm_client:SLM RAG response received: Hi Abhiram,
+
+While caffeine intake might not directly affect fertility, it's advisable to limit or a...
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/sakhi_conversations "HTTP/1.1 201 Created"
+Response Payload: {'reply': "Hi Sudheer,\n\nMost pregnant individuals start to feel their baby move between 18 to 25 weeks of pregnancy. First-time mothers may notice these movements a bit later, while those who have been pregnant before might feel them earlier. The movements can feel like flutters, bubbles, or gentle kicks. It's important to keep track of the baby's movements as the pregnancy progresses, and if you have any concerns, consult your healthcare provider.\n\n\\n\\n\n\n Follow ups : \n\n1. Have you had your ultrasound yet?\n2. Are you experiencing any discomfort during pregnancy?\n3. Do you know the baby's gender?", 'mode': 'medical', 'language': 'English', 'youtube_link': None, 'infographic_url': None, 'route': 'openai_rag', 'intent': 'Here is the information about feeling the baby move during pregnancy.'}
+INFO:     127.0.0.1:53814 - "POST /sakhi/chat HTTP/1.1" 200 OK
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/sakhi_conversations "HTTP/1.1 201 Created"
+Response Payload: {'reply': "Hi Abhiram,\n\nWhile caffeine intake might not directly affect fertility, it's advisable to limit or avoid it altogether when trying to get pregnant or during pregnancy. Research suggests that high caffeine consumption can lead to issues like miscarriage, low birth weight, and even affect the baby's heart rate. However, the exact impact is still being studied, and more research is needed. Generally speaking, it's always better to err on the side of caution.\n\n\nFollow ups :\n\n\n- How much caffeine is safe during pregnancy?\n- Can I have a small amount of coffee if I'm trying to conceive?\n- What are some caffeine-free alternatives for pregnant women?", 'mode': 'medical', 'language': 'English', 'youtube_link': 'https://youtube.com/shorts/l8MLNfZFa0c?si=_HUn-Bqy2fBfx5iV', 'infographic_url': 'https://sakhi-infographics.s3.ap-south-2.amazonaws.com/images/158.png', 'route': 'slm_rag', 'intent': 'Here is the information about coffee consumption during pregnancy.'}
+INFO:     127.0.0.1:53807 - "POST /sakhi/chat HTTP/1.1" 200 OK
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/rpc/hierarchical_search "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/rpc/hierarchical_search "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET 
+https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?select=rewards&user_id=eq.f3d352f0-4b1e-4286-b573-7732988c2fd7 
+"HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST http://localhost:5000/chat "HTTP/1.1 200 OK"
+INFO:modules.slm_client:SLM RAG response received: Hi Logan,
+
+During the first trimester of pregnancy, it's essential to eat nutrient-rich foods that s...
+INFO:httpx:HTTP Request: GET 
+https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?select=rewards&user_id=eq.5614b1b1-4ab6-4903-8514-c03b37025657 
+"HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/rpc/match_faq "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST http://localhost:5000/chat "HTTP/1.1 200 OK"
+INFO:modules.slm_client:SLM RAG response received: Hi Jatin,
+
+Morning sickness is a common issue many women face during pregnancy. Relieving it natural...
+INFO:httpx:HTTP Request: PATCH 
+https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?user_id=eq.f3d352f0-4b1e-4286-b573-7732988c2fd7 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/sakhi_conversations "HTTP/1.1 201 Created"
+­ƒÅå Awarded 3 points (MEDICAL) to user f3d352f0-4b1e-4286-b573-7732988c2fd7. New total: 25
+Response Payload: {'reply': "Hi Logan,\n\nDuring the first trimester of pregnancy, it's essential to eat nutrient-rich foods that support your health and the growth of your baby. A balanced diet should include plenty of fruits, vegetables, whole grains, lean proteins, and healthy fats. Some specific foods that are beneficial during this period include iron-rich foods like spinach, beans, and lentils, calcium-rich foods like dairy, leafy greens, and fortified plant-based milk, and folate-rich foods like citrus fruits, dark leafy greens, and legumes.\n\n\nFollow ups :\n\n\nHere are three follow-up questions to consider:\n\n- What are some specific foods that can help alleviate morning sickness during the first trimester?\n- How can I ensure I'm getting enough protein during the first trimester?\n- Are there any specific nutrients or supplements that I should take during the first trimester?", 'mode': 'medical', 'language': 'English', 'youtube_link': 'https://youtube.com/shorts/l8MLNfZFa0c?si=_HUn-Bqy2fBfx5iV', 'infographic_url': 'https://sakhi-infographics.s3.ap-south-2.amazonaws.com/images/150.png', 'route': 'slm_rag', 'intent': '### Pregnancy First Trimester Diet'}
+INFO:     127.0.0.1:53802 - "POST /sakhi/chat HTTP/1.1" 200 OK
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/rpc/match_faq "HTTP/1.1 200 OK"
+INFO:modules.slm_client:SLM generate_rag_response called - Message: 'What is the difference between IVF and IUI?...', 
+Language: English
+INFO:modules.slm_client:Context length: 2745 characters
+INFO:modules.slm_client:Sending RAG request to SLM endpoint: http://localhost:5000/chat
+INFO:httpx:HTTP Request: PATCH 
+https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?user_id=eq.5614b1b1-4ab6-4903-8514-c03b37025657 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/sakhi_conversations "HTTP/1.1 201 Created"
+INFO:httpx:HTTP Request: GET 
+https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?select=rewards&user_id=eq.53f6fd9a-09f3-4332-84d5-db2d30dddb27 
+"HTTP/1.1 200 OK"
+­ƒÅå Awarded 3 points (MEDICAL) to user 5614b1b1-4ab6-4903-8514-c03b37025657. New total: 25
+Response Payload: {'reply': 'Hi Jatin,\n\nMorning sickness is a common issue many women face during pregnancy. Relieving it naturally is achievable with simple lifestyle modifications. From the context, we know that incorporating healthy lifestyle changes can help. For morning sickness, try to:\n- Eat small, frequent meals throughout the day.\n- Avoid strong-smelling foods and opt for bland ones instead.\n- Stay hydrated by drinking plenty of water.\n- Rest when needed, as fatigue can exacerbate nausea.\n- Consider ginger, which has natural anti-inflammatory properties and can help alleviate nausea.\n\n\nFollow ups :\n\nHere are three follow-up questions:\n1. What are some other symptoms of morning sickness, and how can I manage them?\n2. Can I take any specific supplements to help with morning sickness?\n3. How can I incorporate ginger into my diet for morning sickness relief?', 'mode': 'medical', 'language': 'English', 'youtube_link': 'https://youtube.com/shorts/l8MLNfZFa0c?si=_HUn-Bqy2fBfx5iV', 'infographic_url': 'https://sakhi-infographics.s3.ap-south-2.amazonaws.com/images/150.png', 'route': 'slm_rag', 'intent': '**Relieving morning sickness naturally.**\n\nMorning sickness is a common symptom in early pregnancy, and there are several natural remedies that can help alleviate its symptoms. Ginger, lemon water, and vitamin B6 supplements are some of the most effective remedies.'}
+INFO:     127.0.0.1:53808 - "POST /sakhi/chat HTTP/1.1" 200 OK
+INFO:httpx:HTTP Request: GET 
+https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?select=rewards&user_id=eq.9c290e8b-1cf4-4847-90a3-97783b171490 
+"HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: PATCH 
+https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?user_id=eq.53f6fd9a-09f3-4332-84d5-db2d30dddb27 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: PATCH 
+https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?user_id=eq.9c290e8b-1cf4-4847-90a3-97783b171490 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST http://localhost:5000/chat "HTTP/1.1 200 OK"
+INFO:modules.slm_client:SLM RAG response received: Hi deks,
+
+Recovering from a C-section (Cesarean section) is a bit different compared to a natural de...
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/sakhi_conversations "HTTP/1.1 201 Created"
+­ƒÅå Awarded 3 points (MEDICAL) to user 53f6fd9a-09f3-4332-84d5-db2d30dddb27. New total: 40
+­ƒÅå Awarded 3 points (MEDICAL) to user 9c290e8b-1cf4-4847-90a3-97783b171490. New total: 27
+Response Payload: {'reply': "Hi deks,\n\nRecovering from a C-section (Cesarean section) is a bit different compared to a natural delivery. Generally speaking, it takes around 6-8 weeks to recover from a C-section. However, this may vary depending on several factors, such as your overall health, age, and the complexity of the surgery.\n\n- *Physical Recovery*: You can expect to feel sore and tired for the first 2-3 weeks. It's essential to avoid heavy lifting, bending, or strenuous activities during this time. Most women can resume light activities within 4-6 weeks.\n- *Pain Management*: You may experience pain, especially around the incision site. Pain medication will be prescribed to manage discomfort. Generally, the pain subsides within 2-4 weeks.\n- *Returning to Normal Activities*: Most women can return to work and normal activities within 4-6 weeks. However, it's crucial to follow your doctor's advice and take things slowly.", 'mode': 'medical', 'language': 'English', 'youtube_link': None, 'infographic_url': None, 'route': 'slm_rag', 'intent': 'C-Section recovery time.'}
+INFO:     127.0.0.1:53815 - "POST /sakhi/chat HTTP/1.1" 200 OK
+INFO:httpx:HTTP Request: GET 
+https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?select=rewards&user_id=eq.c81dfc39-ef4c-47d8-b258-f184b19647d4 
+"HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: PATCH 
+https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?user_id=eq.c81dfc39-ef4c-47d8-b258-f184b19647d4 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST http://localhost:5000/chat "HTTP/1.1 200 OK"
+INFO:modules.slm_client:SLM RAG response received: Hi Manognya, exercising during pregnancy can be beneficial for both 
+physical and mental health. The ...
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/sakhi_conversations "HTTP/1.1 201 Created"
+­ƒÅå Awarded 3 points (MEDICAL) to user c81dfc39-ef4c-47d8-b258-f184b19647d4. New total: 24
+Response Payload: {'reply': "Hi Manognya, exercising during pregnancy can be beneficial for both physical and mental health. The key is to choose low-impact activities that don't put too much strain on your body. Activities like walking, swimming, yoga, and prenatal Pilates can be great options. However, it's always best to consult with your healthcare provider before starting or continuing any exercise routine during pregnancy.\n\n\nFollow ups :\n\n\n- What are some safe exercises to do during pregnancy, and how often should I do them?\n- Can I continue my regular workout routine if I'm relatively healthy and low-risk?\n- Are there any exercises I should avoid during pregnancy, and why?", 'mode': 'medical', 'language': 'English', 'youtube_link': 'https://www.instagram.com/reel/DAn7PNOKi0_/?utm_source=ig_web_copy_link&igsh=MzRlODBiNWFlZA==', 'infographic_url': 'https://sakhi-infographics.s3.ap-south-2.amazonaws.com/images/172.jpg', 'route': 'slm_rag', 'intent': '### Exercise During Pregnancy Safety'}
+INFO:     127.0.0.1:53813 - "POST /sakhi/chat HTTP/1.1" 200 OK
+INFO:httpx:HTTP Request: GET 
+https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?select=rewards&user_id=eq.f7b74ba4-4404-4de2-a452-3f4701e791e3 
+"HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: PATCH 
+https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?user_id=eq.f7b74ba4-4404-4de2-a452-3f4701e791e3 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST http://localhost:5000/chat "HTTP/1.1 200 OK"
+INFO:modules.slm_client:SLM RAG response received: Hi Anji,
+Weight gain during pregnancy varies from woman to woman, but generally, a healthy weight ga...
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/sakhi_conversations "HTTP/1.1 201 Created"
+­ƒÅå Awarded 3 points (MEDICAL) to user f7b74ba4-4404-4de2-a452-3f4701e791e3. New total: 50
+Response Payload: {'reply': "Hi Anji,\nWeight gain during pregnancy varies from woman to woman, but generally, a healthy weight gain is between 11-16 kilograms (24-35 pounds). This is based on the Institute of Medicine (IOM) guidelines. Typically, women who have a normal BMI before pregnancy gain within this range. However, women with a higher BMI may need to gain less weight, and those with a lower BMI may need to gain more. It's essential to discuss specific weight gain recommendations with your healthcare provider, as they can provide personalized guidance based on your medical history and the health of your baby.\n\n\nFollow ups :\n\n\n1. What is the ideal BMI for pregnancy?\n2. Are there any specific nutrients I should focus on during pregnancy?\n3. How often should I visit my healthcare provider during pregnancy?", 'mode': 'medical', 'language': 'English', 'youtube_link': None, 'infographic_url': None, 'route': 'slm_rag', 'intent': '### Weight gain during pregnancy details'}
+INFO:     127.0.0.1:53805 - "POST /sakhi/chat HTTP/1.1" 200 OK
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/sakhi_new_questions "HTTP/1.1 201 Created"
+INFO:httpx:HTTP Request: GET 
+https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?select=rewards&user_id=eq.45c956a5-3ee3-47ba-9ea4-b08b4819676c 
+"HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: PATCH 
+https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?user_id=eq.45c956a5-3ee3-47ba-9ea4-b08b4819676c "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST http://localhost:5000/chat "HTTP/1.1 200 OK"
+INFO:modules.slm_client:SLM RAG response received: Hi Harini,
+
+IVF (In Vitro Fertilization) and IUI (Intrauterine Insemination) are both fertility trea...
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/sakhi_conversations "HTTP/1.1 201 Created"
+­ƒôØ Stored new question for KB expansion: 'How much weight should I expect to gain during pre...' (similarity: 0.36)
+­ƒÅå Awarded 5 points (NEW_QUESTION) to user 45c956a5-3ee3-47ba-9ea4-b08b4819676c. New total: 40
+Response Payload: {'reply': 'Hi Harini,\n\nIVF (In Vitro Fertilization) and IUI (Intrauterine Insemination) are both fertility treatments, but they differ in their approach and complexity. IVF involves fertilizing an egg with sperm outside the body, while IUI involves placing sperm directly into the uterus. IUI is generally less invasive and less expensive than IVF. Typically, IUI is recommended for mild infertility issues, whereas IVF is considered for more complex cases.\n\n\nFollow ups :\n\n\nHere are three follow-up questions:\n- What is the success rate of IUI compared to IVF?\n- How do you determine which fertility treatment is best for you?\n- What are the emotional and financial implications of IVF vs. IUI?', 'mode': 'medical', 'language': 'English', 'youtube_link': 'https://youtube.com/shorts/l8MLNfZFa0c?si=_HUn-Bqy2fBfx5iV', 'infographic_url': 'https://sakhi-infographics.s3.ap-south-2.amazonaws.com/images/107.png', 'route': 'slm_rag', 'intent': 'Here is the information about IVF vs IUI.'}
+INFO:     127.0.0.1:53803 - "POST /sakhi/chat HTTP/1.1" 200 OK
+INFO:httpx:HTTP Request: GET 
+https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?select=rewards&user_id=eq.6821d95b-0554-491a-8486-030aa44153f5 
+"HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: PATCH 
+https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?user_id=eq.6821d95b-0554-491a-8486-030aa44153f5 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST http://localhost:5000/chat "HTTP/1.1 200 OK"
+INFO:modules.slm_client:SLM RAG response received: Hi Jashwanth,
+
+Prenatal care is crucial for a healthy pregnancy. Vitamins play a significant role in...
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/sakhi_conversations "HTTP/1.1 201 Created"
+­ƒÅå Awarded 3 points (MEDICAL) to user 6821d95b-0554-491a-8486-030aa44153f5. New total: 317
+Response Payload: {'reply': "Hi Jashwanth,\n\nPrenatal care is crucial for a healthy pregnancy. Vitamins play a significant role in this journey. Essential vitamins for prenatal care include Folic Acid, Iron, Calcium, and Vitamin D. Folic Acid helps prevent birth defects of the brain and spine. Iron supports the production of red blood cells. Calcium is vital for the development of the baby's bones, teeth, and muscles. Vitamin D promotes bone growth and density.\n\n\nFollow ups :\n\n\n*   Do you have any specific questions about these vitamins, Jashwanth?\n*   How can you incorporate these vitamins into your diet?\n*   Are there any natural sources of these vitamins that you can include in your meals?", 'mode': 'medical', 'language': 'English', 'youtube_link': 'https://youtube.com/shorts/l8MLNfZFa0c?si=_HUn-Bqy2fBfx5iV', 'infographic_url': 'https://sakhi-infographics.s3.ap-south-2.amazonaws.com/images/87.png', 'route': 'slm_rag', 'intent': 'Here are the vitamins essential for prenatal care.'}
+INFO:     127.0.0.1:53809 - "POST /sakhi/chat HTTP/1.1" 200 OK
+INFO:httpx:HTTP Request: GET 
+https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?select=rewards&user_id=eq.b4a0800c-f7ee-40f1-b149-c6cecdc5a3f9 
+"HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: PATCH 
+https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?user_id=eq.b4a0800c-f7ee-40f1-b149-c6cecdc5a3f9 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+­ƒÅå Awarded 3 points (MEDICAL) to user b4a0800c-f7ee-40f1-b149-c6cecdc5a3f9. New total: 41
+[TIMING] Medical RAG: 0.99s | LLM Generation: 5.39s | Translation: 0.00s | Total Med_Gen: 6.38s
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/sakhi_conversations "HTTP/1.1 201 Created"
+Response Payload: {'reply': "Hi Tejaswini,\n\nGestational diabetes can pose several risks for both you and your baby. Here are some potential risks associated with gestational diabetes:\n\n- - Increased likelihood of having a larger baby (macrosomia), which can lead to complications during delivery.\n- - Higher chance of needing a cesarean section (C-section) due to the size of the baby.\n- - Increased risk of developing high blood pressure and preeclampsia during pregnancy.\n- - Higher risk of the baby having low blood sugar (hypoglycemia) shortly after birth.\n- - Increased likelihood of the baby developing jaundice.\n- - Long-term risk of the mother developing type 2 diabetes later in life.\n- - Higher risk of the baby becoming overweight or developing obesity and type 2 diabetes in childhood or adulthood.\n\nIt's essential to manage gestational diabetes through diet, exercise, and monitoring blood sugar levels. Always consult your healthcare provider for personalized advice and management plans.\n\nFollow ups : \n\n1.", 'mode': 'medical', 'language': 'English', 'youtube_link': 'https://youtube.com/shorts/l8MLNfZFa0c?si=_HUn-Bqy2fBfx5iV', 'infographic_url': 'https://sakhi-infographics.s3.ap-south-2.amazonaws.com/images/117.png', 'route': 'openai_rag', 'intent': '### Risks of gestational diabetes explained.\n\nGestational diabetes is a condition where a woman develops high blood sugar levels during pregnancy. It affects the mother and the baby, and if left untreated, can lead to complications such as preeclampsia and birth injuries. It also increases the risk of the baby being overweight or obese later in life.'}
+INFO:     127.0.0.1:53816 - "POST /sakhi/chat HTTP/1.1" 200 OK
+INFO:httpx:HTTP Request: GET 
+https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?select=rewards&user_id=eq.e40dd914-daed-46c6-93b9-93af2c939fae 
+"HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: PATCH 
+https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?user_id=eq.e40dd914-daed-46c6-93b9-93af2c939fae "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+­ƒÅå Awarded 3 points (MEDICAL) to user e40dd914-daed-46c6-93b9-93af2c939fae. New total: 25
+[TIMING] Medical RAG: 1.50s | LLM Generation: 4.35s | Translation: 0.00s | Total Med_Gen: 5.85s
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/sakhi_conversations "HTTP/1.1 201 Created"
+Response Payload: {'reply': "Hi Satwik,\n\nYes, it is quite common to experience swelling in your feet during pregnancy. This condition, known as edema, often occurs due to increased fluid retention and changes in blood circulation. Swelling can be more pronounced in the later stages of pregnancy and may be influenced by factors such as:\n\n- Standing or sitting for long periods\n- Hot weather\n- High salt intake\n\nWhile mild swelling is usually normal, it's important to monitor it. If you notice sudden or severe swelling, especially in your hands or face, or if you have other symptoms like headaches or vision changes, you should consult your healthcare provider as it could indicate a more serious condition.\n\nAlways remember to consult your doctor for personalized medical advice.\n\nFollow ups :\n\n- Have you experienced any other symptoms along with the swelling?\n- Are there any specific concerns you have about your pregnancy?\n- Would you like tips on managing swelling during pregnancy?", 'mode': 'medical', 'language': 'English', 'youtube_link': None, 'infographic_url': None, 'route': 'openai_rag', 'intent': 'Pregnancy lo feet swelling normal.'}
+INFO:     127.0.0.1:53811 - "POST /sakhi/chat HTTP/1.1" 200 OK
+INFO:httpx:HTTP Request: GET 
+https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?select=rewards&user_id=eq.96596935-3323-42f4-8acd-ccfccfece540 
+"HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: PATCH 
+https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?user_id=eq.96596935-3323-42f4-8acd-ccfccfece540 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+­ƒÅå Awarded 3 points (MEDICAL) to user 96596935-3323-42f4-8acd-ccfccfece540. New total: 52
+[TIMING] Medical RAG: 0.73s | LLM Generation: 4.66s | Translation: 0.00s | Total Med_Gen: 5.40s
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: POST https://api.openai.com/v1/chat/completions "HTTP/1.1 200 OK"
+[TIMING] Medical RAG: 0.86s | LLM Generation: 3.98s | Translation: 0.00s | Total Med_Gen: 4.84s
+[TIMING] Medical RAG: 1.07s | LLM Generation: 4.11s | Translation: 0.00s | Total Med_Gen: 5.17s
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/sakhi_conversations "HTTP/1.1 201 Created"
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/sakhi_conversations "HTTP/1.1 201 Created"
+INFO:httpx:HTTP Request: POST https://srv1152901.hstgr.cloud/rest/v1/sakhi_conversations "HTTP/1.1 201 Created"
+Response Payload: {'reply': "Hi yesesvee,\n\nWhile breastfeeding, it's important to be mindful of your diet as it can affect both you and your baby. Here are some foods you may want to avoid or limit:\n\n- - Caffeine: High amounts can affect your baby's sleep patterns.\n- - Alcohol: It can pass into breast milk and affect your baby's development.\n- - Fish high in mercury: Such as shark, swordfish, and king mackerel, as they can harm your baby's nervous system.\n- - Spicy foods: Some babies may be sensitive to strong flavors, which can lead to fussiness.\n- - Highly processed foods: These often contain unhealthy fats and sugars that aren't beneficial for you or your baby.\n\nAlways consult with a healthcare professional for personalized dietary advice while breastfeeding.\n\nFollow ups :\n\n1. Are you experiencing any specific concerns while breastfeeding?\n2. Would you like tips on increasing milk supply?\n3. Do you want to know about foods that can boost your energy while breastfeeding?", 'mode': 'medical', 'language': 'English', 'youtube_link': 'https://youtube.com/shorts/l8MLNfZFa0c?si=_HUn-Bqy2fBfx5iV', 'infographic_url': 'https://sakhi-infographics.s3.ap-south-2.amazonaws.com/images/82.png', 'route': 'openai_rag', 'intent': '### Breastfeeding Diet\n\n###SILT###\n\n1. What foods cause breastfed baby gas?\n2. Can I have cumin while breastfeeding?\n3. Which foods help in increasing milk supply?'}
+INFO:     127.0.0.1:53812 - "POST /sakhi/chat HTTP/1.1" 200 OK
+Response Payload: {'reply': "Early signs of labor can include:\n\n- *Braxton Hicks contractions*: These are irregular and usually painless contractions that can occur as the body prepares for labor.\n- *Lower back pain*: You may experience persistent lower back pain or pressure.\n- *Water breaking*: This can happen as your amniotic sac ruptures, leading to a gush or trickle of fluid.\n- *Increased vaginal discharge*: You might notice a change in the amount or consistency of vaginal discharge.\n- *Cervical changes*: Your healthcare provider may notice changes in your cervix during check-ups, indicating that your body is preparing for labor.\n- *Nesting instinct*: A sudden burst of energy and a strong desire to prepare your home for the baby can occur.\n\nIt's important to consult your healthcare provider for personalized advice and to confirm if you are in labor.\n\n\\n\\n\n\n Follow ups : \n\n\\n\n1. Have you experienced any of these signs recently?\n2. Do you have any questions about what to expect during labor?\n3.", 'mode': 'medical', 'language': 'English', 'youtube_link': None, 'infographic_url': None, 'route': 'openai_rag', 'intent': '### Early signs of labor\n\nEarly signs of labor include back pain, cramps, bloody show, and the baby dropping.'}
+INFO:     127.0.0.1:53806 - "POST /sakhi/chat HTTP/1.1" 200 OK
+Response Payload: {'reply': "Hi Vissu,\n\nTo know if your baby is latching correctly during breastfeeding, look for these signs:\n\n- *Comfort*: You should feel comfortable while breastfeeding, without pain or discomfort.\n- *Mouth Position*: Your babyÔÇÖs mouth should cover a large part of your areola, not just the nipple.\n- *Chin Touching*: Your babyÔÇÖs chin should be touching your breast, and their nose should be close to it.\n- *Sucking Pattern*: Your baby should have a rhythmic sucking pattern, with pauses in between. You might hear swallowing sounds.\n- *Baby's Body*: Your baby should be facing you with their body aligned, not turned away.\n\nIf you notice any signs of difficulty or pain, consider consulting a lactation consultant for personalized help.\n\nFollow ups : \n\n- Q: Have you experienced any discomfort while breastfeeding?\n- Q: Do you have any concerns about your baby's feeding habits?\n- Q: Would you like tips on breastfeeding positions?", 'mode': 'medical', 'language': 'English', 'youtube_link': None, 'infographic_url': None, 'route': 'openai_rag', 'intent': '### Breastfeeding Latching Guidance'}
+INFO:     127.0.0.1:53810 - "POST /sakhi/chat HTTP/1.1" 200 OK
+INFO:httpx:HTTP Request: GET 
+https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?select=rewards&user_id=eq.d6361ef3-7dd3-4d22-bf88-0d55d0d57c17 
+"HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET 
+https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?select=rewards&user_id=eq.47404344-4cb5-4bd3-8665-2b9d294cf85f 
+"HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET 
+https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?select=rewards&user_id=eq.5200b70b-45b9-4828-93c7-a19080015d8c 
+"HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: PATCH 
+https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?user_id=eq.d6361ef3-7dd3-4d22-bf88-0d55d0d57c17 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: PATCH 
+https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?user_id=eq.47404344-4cb5-4bd3-8665-2b9d294cf85f "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: PATCH 
+https://srv1152901.hstgr.cloud/rest/v1/sakhi_users?user_id=eq.5200b70b-45b9-4828-93c7-a19080015d8c "HTTP/1.1 200 OK"

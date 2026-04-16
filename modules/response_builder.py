@@ -471,9 +471,14 @@ async def generate_medical_response(
     history: Optional[List[Dict[str, str]]],
     user_name: Optional[str] = None,
 ) -> Tuple[str, List[dict]]:
+    import time
+    t_total_s = time.time()
     
     # 1. RAG Retrieval
+    t_rag_s = time.time()
     kb_results, _similarity = await hierarchical_rag_query(prompt)
+    t_rag_e = time.time()
+    
     context_text = format_hierarchical_context(kb_results)
     has_history = bool(history)
     history_block = _build_history_block(history)
@@ -520,6 +525,7 @@ async def generate_medical_response(
 
     # 3. LLM Generation
     try:
+        t_llm_s = time.time()
         completion = await client.chat.completions.create(
             model="gpt-4o-mini",
             messages=[
@@ -529,17 +535,184 @@ async def generate_medical_response(
             temperature=0.4, 
         )
         response_text = completion.choices[0].message.content.strip()
+        t_llm_e = time.time()
         
         # Truncate
         response_text = truncate_response(response_text)
         
         # HARD ENFORCEMENT: Tinglish check
+        t_lang_s = time.time()
         if target_lang.lower() == "tinglish":
             if contains_telugu_unicode(response_text) or is_mostly_english(response_text):
                  response_text = await force_rewrite_to_tinglish(response_text, user_name=user_name)
+        t_lang_e = time.time()
+        
+        print(f"[TIMING] Medical RAG: {t_rag_e - t_rag_s:.2f}s | LLM Generation: {t_llm_e - t_llm_s:.2f}s | Translation: {t_lang_e - t_lang_s:.2f}s | Total Med_Gen: {time.time() - t_total_s:.2f}s", flush=True)
             
         return response_text, kb_results
 
     except Exception as e:
         print(f"Medical gen error: {e}")
         return "I encountered an error processing your medical query.", []
+
+
+# =============================================================================
+# BACKGROUND GENERATION FOR FOLLOW-UPS
+# =============================================================================
+# 
+# async def generate_followup_answers_payload(
+#     questions: List[str],
+#     user_id: str,
+#     user_name: Optional[str],
+#     history: Optional[List[Dict[str, str]]],
+#     target_lang: str
+# ) -> List[Dict[str, Any]]:
+#     """
+#     Generate FULL response packages for follow-up questions in parallel.
+#     Each item mirrors the /sakhi/chat response structure:
+#     { question, reply, mode, language, youtube_link, infographic_url, route, intent }
+#     """
+#     import asyncio
+#     from modules.slm_client import get_slm_client
+#     from modules.text_utils import extract_followup_questions
+#     from modules.guardrails import get_guardrails
+# 
+#     slm = get_slm_client()
+#     guards = get_guardrails()
+# 
+#     # Clean question text (strip numbering / markdown bold markers)
+#     cleaned_qs = []
+#     for q in questions:
+#         clean_q = re.sub(r'^\d+[\.\)]\s*', '', q).strip()
+#         clean_q = re.sub(r'^\*+|\*+$', '', clean_q).strip()  # strip markdown bold *
+#         cleaned_qs.append(clean_q)
+# 
+#     # Build parallel tasks: answer generation + intent generation for each question
+#     answer_tasks = []
+#     intent_tasks = []
+#     for clean_q in cleaned_qs:
+#         answer_tasks.append(
+#             generate_medical_response(
+#                 prompt=clean_q,
+#                 target_lang=target_lang,
+#                 history=history,
+#                 user_name=user_name
+#             )
+#         )
+#         intent_tasks.append(
+#             slm.generate_intent_label(clean_q, language=target_lang)
+#         )
+# 
+#     # Run ALL tasks in parallel (answers + intents)
+#     all_results = await asyncio.gather(
+#         *answer_tasks, *intent_tasks, return_exceptions=True
+#     )
+# 
+#     n = len(questions)
+#     answer_results = all_results[:n]
+#     intent_results = all_results[n:]
+# 
+#     payload = []
+#     for i in range(n):
+#         question_text = questions[i]
+#         ans_res = answer_results[i]
+#         int_res = intent_results[i]
+# 
+#         # --- Answer + KB results ---
+#         kb_results = []
+#         if isinstance(ans_res, Exception):
+#             print(f"Error generating follow-up answer for '{question_text}': {ans_res}")
+#             answer_text = "Sorry, I could not generate an answer right now."
+#         else:
+#             answer_text, kb_results = ans_res
+# 
+#         if isinstance(answer_text, tuple):
+#             answer_text = answer_text[0]
+# 
+#         # --- Intent ---
+#         intent_label = "Here is the information you requested."
+#         if not isinstance(int_res, Exception):
+#             intent_label = str(int_res)
+# 
+#         # --- Extract metadata from KB results ---
+#         youtube_link = None
+#         infographic_url = None
+#         if kb_results:
+#             for item in kb_results:
+#                 if item.get("source_type") == "FAQ":
+#                     if item.get("infographic_url"):
+#                         infographic_url = item["infographic_url"]
+#                     if item.get("youtube_link"):
+#                         youtube_link = item["youtube_link"]
+#                     if infographic_url or youtube_link:
+#                         break
+# 
+#         # --- Clean reply (keep follow-ups for chaining) ---
+#         cleaned_reply = guards.clean_output(answer_text)
+# 
+#         # Extract nested follow-ups BEFORE any stripping (for structured array)
+#         nested_followups = extract_followup_questions(cleaned_reply)
+# 
+#         # --- Build full response package ---
+#         payload.append({
+#             "question": question_text,
+#             "reply": cleaned_reply,
+#             "mode": "medical",
+#             "language": target_lang,
+#             "youtube_link": youtube_link,
+#             "infographic_url": infographic_url,
+#             "route": "openai_rag",
+#             "intent": intent_label,
+#             "follow_ups": nested_followups
+#         })
+# 
+#     return payload
+# 
+# 
+# async def process_background_followups(
+#     follow_up_questions: List[str],
+#     user_id: str,
+#     user_name: Optional[str],
+#     target_lang: str,
+#     history: Optional[List[Dict[str, str]]]
+# ):
+#     """
+#     Background task to generate answers and push them to Middleware.
+#     """
+#     import httpx
+#     
+#     callback_url = os.getenv("MIDDLEWARE_CALLBACK_URL")
+#     if not callback_url:
+#         return
+# 
+#     print(f"⏳ Background: Generating answers for {len(follow_up_questions)} follow-up questions...")
+#     
+#     try:
+#         # 1. Generate Answers
+#         answers_payload = await generate_followup_answers_payload(
+#             questions=follow_up_questions,
+#             user_id=user_id,
+#             user_name=user_name,
+#             history=history,
+#             target_lang=target_lang
+#         )
+#         
+#         # 2. Construct Payload
+#         from datetime import datetime
+#         final_payload = {
+#             "user_id": user_id,
+#             "data_type": "follow_up_answers",
+#             "timestamp": datetime.utcnow().isoformat(),
+#             "payload": answers_payload,
+#             "language": target_lang
+#         }
+#         
+#         # 3. Push to Middleware
+#         async with httpx.AsyncClient(timeout=30.0) as client:
+#             print(f"🚀 Pushing follow-up answers to {callback_url}...")
+#             resp = await client.post(callback_url, json=final_payload)
+#             resp.raise_for_status()
+#             print(f"✅ Follow-up answers delivered successfully (Status: {resp.status_code})")
+#             
+#     except Exception as e:
+#         print(f"❌ Failed to process background follow-ups: {e}")
