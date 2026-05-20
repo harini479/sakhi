@@ -12,3 +12,4 @@ indic-transliteration==2.3.57
 sentencepiece==0.1.99
 deep-translator==1.11.4
 cryptography==42.0.5
+numpy==1.26.4
