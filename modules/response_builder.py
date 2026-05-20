@@ -8,7 +8,7 @@ from dotenv import load_dotenv
 # Internal module imports
 from modules.detect_lang import detect_language
 from modules.text_utils import truncate_response
-from modules.search_hierarchical import hierarchical_rag_query, format_hierarchical_context
+from modules.hybrid_search import hybrid_search_query, format_hybrid_context
 
 # Load env variables (ensure .env is loaded)
 load_dotenv()
@@ -473,9 +473,9 @@ def generate_medical_response(
     user_name: Optional[str] = None,
 ) -> Tuple[str, List[dict]]:
     
-    # 1. RAG Retrieval
-    kb_results, _similarity = hierarchical_rag_query(prompt)
-    context_text = format_hierarchical_context(kb_results)
+    # 1. RAG Retrieval (Hybrid)
+    kb_results, best_score = hybrid_search_query(prompt)
+    context_text = format_hybrid_context(kb_results, best_score)
     has_history = bool(history)
     history_block = _build_history_block(history)
     safe_name = _friendly_name(user_name)

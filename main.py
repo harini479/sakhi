@@ -30,7 +30,7 @@ from modules.model_gateway import get_model_gateway, Route
 from modules.slm_client import get_slm_client
 from modules.guardrails import get_guardrails
 from modules.security import get_security_manager
-from modules.search_hierarchical import hierarchical_rag_query, format_hierarchical_context
+from modules.hybrid_search import hybrid_search_query, format_hybrid_context, INTEGRITY_THRESHOLD
 from modules.lead_manager import handle_lead_flow, _get_chat_state
 from modules.user_rewards import (
     award_points,
@@ -105,6 +105,16 @@ class UpdatePreferredLanguageRequest(BaseModel):
 @app.get("/")
 def home():
     return {"message": "Sakhi API working!"}
+
+
+@app.post("/expert/redirect")
+async def expert_redirect(req: Dict[str, Any]):
+    """
+    Placeholder endpoint for Expert Redirection.
+    Will be connected to the external Expert Dashboard codebase later.
+    """
+    logger.info(f"Expert Redirection Triggered: {req}")
+    return {"status": "pushed_to_dashboard", "message": "Your question has been sent to our medical experts."}
 
 
 @app.post("/user/register")
@@ -389,8 +399,13 @@ async def sakhi_chat(req: ChatRequest):
             # We pass the translated english query to the search function
             # Use english_intent_query for RAG search as it yields better semantic matches
             search_query = english_intent_query if english_intent_query else req.message
-            kb_results, rag_best_similarity = hierarchical_rag_query(search_query) 
-            context_text = format_hierarchical_context(kb_results)
+            kb_results, best_score = hybrid_search_query(search_query) 
+            context_text = format_hybrid_context(kb_results, best_score)
+            
+            # 0.85 Hard Gate check
+            if best_score < INTEGRITY_THRESHOLD:
+                # In a real scenario, this would trigger the actual redirect
+                print(f"⚠️ INTEGRITY GATE TRIPPED: Score {best_score:.2f} < {INTEGRITY_THRESHOLD}")
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"Failed to perform RAG search: {e}")
         
@@ -434,13 +449,22 @@ async def sakhi_chat(req: ChatRequest):
         youtube_link = None
         if kb_results:
             for item in kb_results:
+                # Check for metadata first (new schema)
+                metadata = item.get("metadata") or {}
+                if metadata.get("infographic_url"):
+                    infographic_url = metadata["infographic_url"]
+                if metadata.get("youtube_link"):
+                    youtube_link = metadata["youtube_link"]
+                
+                # Fallback for old FAQ structure if any
                 if item.get("source_type") == "FAQ":
                     if item.get("infographic_url"):
                         infographic_url = item["infographic_url"]
                     if item.get("youtube_link"):
                         youtube_link = item["youtube_link"]
-                    if infographic_url or youtube_link:
-                        break
+                
+                if infographic_url or youtube_link:
+                    break
         
         response_payload = {
             "reply": final_ans,
@@ -510,14 +534,19 @@ async def sakhi_chat(req: ChatRequest):
 
     if _kb:
         for item in _kb:
+            metadata = item.get("metadata") or {}
+            if metadata.get("infographic_url"):
+                infographic_url = metadata["infographic_url"]
+            if metadata.get("youtube_link"):
+                youtube_link = metadata["youtube_link"]
+                
             if item.get("source_type") == "FAQ":
                 if item.get("infographic_url"):
                     infographic_url = item["infographic_url"]
                 if item.get("youtube_link"):
                     youtube_link = item["youtube_link"]
-                # If we found an FAQ match, we likely want to use its metadata
-                if infographic_url or youtube_link:
-                    break
+            if infographic_url or youtube_link:
+                break
 
     response_payload = {
         "reply": final_ans, 
