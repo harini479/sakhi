@@ -370,7 +370,11 @@ async def sakhi_chat(req: ChatRequest, background_tasks: BackgroundTasks):
                 return {
                     "reply": "Welcome to Sakhi! I'm here to support you on your health journey. ❤️ \n Let's get started! What should I call you? (Please type just your name, e.g., Deepthi)",
                     "mode": "onboarding",
-                    "intent": "The intent is to onboarding the user"
+                    "intent": "The intent is to onboarding the user",
+                    "language": "en",
+                    "youtube_link": None,
+                    "infographic_url": None,
+                    "route": "onboarding"
                 }
             except Exception as e:
                 raise HTTPException(status_code=500, detail=f"Failed to register user: {e}")
@@ -397,13 +401,21 @@ async def sakhi_chat(req: ChatRequest, background_tasks: BackgroundTasks):
             return {
                 "reply": f"Nice to meet you, {extracted_name}! Can you let me know your gender ? (Please reply with 'Male' or 'Female')",
                 "mode": "onboarding",
-                "intent": "The intent is to ask for gender"
+                "intent": "The intent is to ask for gender",
+                "language": "en",
+                "youtube_link": None,
+                "infographic_url": None,
+                "route": "onboarding"
             }
         else:
             return {
                 "reply": "Welcome! Before we start, what should I call you? (Please type just your name, e.g., Deepthi)",
                 "mode": "onboarding",
-                "intent": "The intent is to ask for name again"
+                "intent": "The intent is to ask for name again",
+                "language": "en",
+                "youtube_link": None,
+                "infographic_url": None,
+                "route": "onboarding"
             }
 
     # STATE 2: WAITING FOR GENDER (User sent Gender)
@@ -414,13 +426,21 @@ async def sakhi_chat(req: ChatRequest, background_tasks: BackgroundTasks):
             return {
                 "reply": "Got it. And finally, what's your location (City/Town)? (e.g., Vizag)",
                 "mode": "onboarding",
-                "intent": "The intent is to ask for location"
+                "intent": "The intent is to ask for location",
+                "language": "en",
+                "youtube_link": None,
+                "infographic_url": None,
+                "route": "onboarding"
             }
         else:
             return {
                 "reply": f"Can you let me know your gender, {current_name}? (Please reply with 'Male' or 'Female')",
                 "mode": "onboarding",
-                "intent": "The intent is to ask for gender again"
+                "intent": "The intent is to ask for gender again",
+                "language": "en",
+                "youtube_link": None,
+                "infographic_url": None,
+                "route": "onboarding"
             }
 
     # STATE 3: WAITING FOR LOCATION (User sent Location)
@@ -446,13 +466,21 @@ async def sakhi_chat(req: ChatRequest, background_tasks: BackgroundTasks):
                 "reply": long_intro,
                 "mode": "onboarding_complete",
                 "image": "Sakhi_intro.png",
-                "intent": "The intent is to complete the onboarding"
+                "intent": "The intent is to complete the onboarding",
+                "language": "en",
+                "youtube_link": None,
+                "infographic_url": None,
+                "route": "onboarding"
             }
         else:
             return {
                 "reply": f"Got it, {current_name}. And what's your location (City/Town)? (e.g., Vizag)",
                 "mode": "onboarding",
-                "intent": "The intent is to ask for location again"
+                "intent": "The intent is to ask for location again",
+                "language": "en",
+                "youtube_link": None,
+                "infographic_url": None,
+                "route": "onboarding"
             }
 
 
