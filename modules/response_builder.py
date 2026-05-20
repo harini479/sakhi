@@ -2,13 +2,13 @@ import os
 import re
 from typing import List, Dict, Optional, Tuple, Any
 
-from openai import OpenAI
+from openai import AsyncOpenAI
 from dotenv import load_dotenv
 
 # Internal module imports
 from modules.detect_lang import detect_language
 from modules.text_utils import truncate_response
-from search_hierarchical import hierarchical_rag_query, format_hierarchical_context
+from modules.search_hierarchical import hierarchical_rag_query, format_hierarchical_context
 
 # Load env variables (ensure .env is loaded)
 load_dotenv()
@@ -17,7 +17,7 @@ _api_key = os.getenv("OPENAI_API_KEY")
 if not _api_key:
     raise Exception("OPENAI_API_KEY missing")
 
-client = OpenAI(api_key=_api_key)
+client = AsyncOpenAI(api_key=_api_key)
 
 # =============================================================================
 # CONSTANTS & PROMPTS
@@ -52,16 +52,22 @@ Before finalizing the answer:
 """
 
 CLASSIFIER_SYS_PROMPT = """
-You are a routing assistant.
-Your job is to classify the user's message intent into specific signals.
+You are a routing and language detection assistant.
+Your job is to classify the user's message intent and detect the language.
 
-Signals:
+1. Language:
+- "English": Standard English.
+- "Telugu": Telugu Script (e.g., మీరు ఎలా ఉన్నారు?).
+- "Tinglish": Telugu spoken in English/Roman script (e.g., Meeru ela unnaru?, ivf ante enti?).
+- "Hindi": Hindi.
+
+2. Signals:
 1. "MEDICAL": User is asking about IVF, pregnancy, periods, fertility, symptoms, costs, or medical procedures.
 2. "SMALLTALK": User is greeting (Hi, Hello), asking "How are you?", or general chat.
 3. "OUT_OF_SCOPE": User is asking about unrelated topics (Cricket, Movies, Politics).
 
 Return ONLY a JSON object:
-{"signal": "MEDICAL" | "SMALLTALK" | "OUT_OF_SCOPE"}
+{"signal": "MEDICAL" | "SMALLTALK" | "OUT_OF_SCOPE", "language": "English" | "Telugu" | "Tinglish" | "Hindi"}
 """
 
 # =============================================================================
@@ -91,52 +97,244 @@ def is_mostly_english(text: str) -> bool:
     # Tinglish might have 'is' or 'and' but rarely 'the', 'of', 'for' in valid grammatical positions.
     return ratio > 0.15
 
-def force_rewrite_to_tinglish(text: str, user_name: Optional[str] = None) -> str:
+async def force_rewrite_to_tinglish(text: str, user_name: Optional[str] = None) -> str:
     """
     Forcefully rewrite text into Tinglish (Roman script).
-    Handles both Telugu script and Pure English input.
+    Splits content into Main Body and Follow-ups to process them separately.
+    Enforces 'Warmth & Hope' in the main body and 'Concise Questions' in follow-ups.
     """
-    print(f"DEBUG: Rewriting text: '{text[:50]}...' with user_name: '{user_name}'")
-    system_prompt = (
-        "You are a strict translation and transliteration engine.\n"
-        "Your goal is to convert the input text into 'Tinglish' (Telugu spoken in Roman English letters).\n"
-        "RULES:\n"
-        "1. If input is English -> Translate to colloquial Telugu and write in Roman script.\n"
-        "2. If input is Telugu script -> Transliterate to Roman script.\n"
-        "3. Keep the meaning exact but make it sound like a natural Telugu speaker chat.\n"
-        "4. Output ONLY the Romanized text.\n"
-        "5. Example: 'How are you?' -> 'Meeru ela unnaru?'\n"
-        "6. Example: 'నమస్కారం' -> 'Namaskaram'.\n"
-        "7. Do NOT add filler words like 'Aam', 'Mmm', 'Avunu' unless in the source.\n"
-        "8. Do NOT invent a name if none is in the input.\n"
+    import re
+    
+    # 1. SPLIT: Isolate Main Response and Follow-ups
+    # Look for "Follow ups :" or variations case-insensitive
+    split_match = re.search(r'(?i)\n\s*follow\s*-?\s*ups\s*:', text)
+    
+    main_body = text
+    follow_ups_text = ""
+    
+    if split_match:
+        split_idx = split_match.start()
+        main_body = text[:split_idx].strip()
+        follow_ups_text = text[split_idx:].strip() # Keep the header for now to identify it
+        
+        # Remove the header from follow_ups_text for processing
+        # We will add standard header back later
+        follow_ups_content = re.sub(r'(?i)^follow\s*-?\s*ups\s*:\s*', '', follow_ups_text).strip()
+    else:
+        follow_ups_content = ""
+
+    # 2. PROCESS MAIN BODY (Warmth, Hope, Tinglish)
+    system_prompt_body = (
+        "You are 'Sakhi', a warm, empathetic, and hopeful fertility companion.\n"
+        "Your task: Rewrite the input English text into *Natural Conversational Tinglish*.\n"
+        "\n"
+        "=== EMOTIONAL TONE: WARM & FACTUAL ===\n"
+        "1. *Balance:* Be warm (like a caring friend) but *DO NOT* remove medical facts, risks, or causes.\n"
+        "2. *Clarity:* If the input mentions specific conditions (e.g., 'Chromosomal abnormalities', 'Ovarian reserve'), YOU MUST INCLUDE THEM in the translation.\n"
+        "3. *Empathy:* Use 'Don't worry' only *after* explaining the facts. Do not replace facts with hope.\n"
+        "\n"
+        "=== LANGUAGE RULES ===\n"
+        "1. *Analysis:* Understand the meaning first. Don't translate word-for-word.\n"
+        "2. *Sentence Structure:* Use Telugu grammar. NEVER start clauses with 'which makes' or 'due to'. Use 'Anduvalla' or ends with 'avtundi'.\n"
+        "   - BAD: '...which makes conceive cheyadam hard.'\n"
+        "   - GOOD: '...dani valla conceive avvadam konchem tough avtundi.'\n"
+        "3. *Keep Medical Terms English:* IVF, Pregnancy, Sperm, Egg, Embryo, Doctor, Period, Success rate.\n"
+        "3. *Grammar:* Use natural Telugu verb endings (untundi, avtundi, cheyali).\n"
+        "4. *Vocabulary Mappings:*\n"
+        "   - 'This' -> 'Ee' (e.g., 'Ee process')\n"
+        "   - 'That' -> 'Adi'\n"
+        "   - 'These' -> 'Ivi'\n"
+        "   - 'Women' -> 'Women' or 'Aadavallalo' (NEVER use 'Ammaloki')\n"
+        "   - 'Men' -> 'Magavallu' (NEVER use 'Manishi' for gender)\n"
+        "   - 'Couples' -> 'Dampatulu' or 'Couples'\n"
+        "   - 'Not only that' -> 'Anthe kadu' (NEVER use 'Aamathram')\n"
+        "5. *Transitions:* \n"
+        "   - *CRITICAL:* Do NOT use phrases like 'ivanni valla:', 'valla ki:', 'veeti valla:', or 'kaaranamga:' to introduce a list.\n"
+        "   - *CORRECT:* Use a simple colon (:) or 'kinda unnavi chudandi:'. (e.g., 'Factors ivi:' or just ':')\n"
+        "   - *BAD:* '...recommend chestaru, ivanni valla:' (REMOVE 'ivanni valla')\n"
+        "   - *GOOD:* '...recommend chestaru:'\n"
+        "6. *Phrasing Tips/Suggestions:* \n"
+        "   - *CRITICAL:* When *giving* tips, NEVER say 'Konni tips ivvandi' (This means 'Give me tips'). \n"
+        "   - *CORRECT:* Say 'Konni tips:' or 'Ivi konni tips:' (Here are some tips) or 'Konni tips chudandi:'.\n"
+        "7. *Structure:* Use Hyphens (- ) for bullet points to avoid confusion. Format as '*Topic*: Description'. Use single asterisks (*) to make the Topic bold in WhatsApp.\n"
+        "   - *CRITICAL:* Always keep the Introduction paragraph. Do not jump straight to bullets.\n"
+        "8. *Corrections:*\n"
+        "   - 'Outside body' -> 'Lab lo' (Better than 'External ga' or 'Body bayata')\n"
+        "   - 'Assisted reproductive technology' -> 'Fertility treatment'\n"
+        "\n"
+        "=== EXAMPLES ===\n"
+        "Input: 'IVF involves injections and is painful.'\n"
+        "Output: 'IVF lo konni injections untayi, konchem discomfort undochu kani idi barinchagalige noppe. Doctor guidance to antha smooth ga avtundi.'\n"
+        "\n"
+        "Input: 'Success rates depend on age.'\n"
+        "Output: 'Success rate anedi mee age meeda depend ayi untundi, kani correct treatment to manchi results vasthayi.'\n"
+        "\n"
+        "Input: 'Here are some tips:'\n"
+        "Output: 'Ivi konni tips:' (NOT 'Konni tips ivvandi')\n"
     )
 
     if user_name and user_name.strip():
-         system_prompt += f"9. The user's name is '{user_name}'. Address them by this name. Do NOT change it.\n"
+         system_prompt_body += f"9. The user's name is '{user_name}'. Address them by this name. Do NOT change it.\n"
     else:
-         system_prompt += "9. The user's name is UNKNOWN. Do NOT use any name or title (like Ma'am/Sir/Aayi). Just start the sentence.\n"
+         system_prompt_body += "9. The user's name is UNKNOWN. Do NOT use any name or title (like Ma'am/Sir/Aayi). Just start the sentence.\n"
 
     try:
-        completion = client.chat.completions.create(
+        completion = await client.chat.completions.create(
             model="gpt-4o-mini",
             messages=[
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": text},
+                {"role": "system", "content": system_prompt_body},
+                {"role": "user", "content": main_body},
             ],
             temperature=0.2,
             max_tokens=1024
         )
-        out_text = completion.choices[0].message.content.strip()
+        rewritten_body = completion.choices[0].message.content.strip()
         
-        # NUCLEAR OPTION: Regex remove "Aam", "Aayi"
-        # Matches "Aam," "Aam " at start, or anywhere.
-        import re
-        out_text = re.sub(r'(?i)\b(aam|aayi|avunu)\b[,.]*', '', out_text).strip()
+        # Regex cleanup for common hallucinations
+        rewritten_body = re.sub(r'(?i)\b(aam|aayi|avunu)\b[,.]*', '', rewritten_body).strip()
         
-        return out_text
     except Exception as e:
-        print(f"Error re-writing Tinglish: {e}")
-        return text
+        print(f"Error re-writing body: {e}")
+        rewritten_body = main_body
+
+
+    # 3. PROCESS FOLLOW-UPS (If exist)
+    rewritten_followups = ""
+    if follow_ups_content:
+        system_prompt_fu = (
+            "You are an expert conversation designer.\n"
+            "Task: Rewrite the user's specific questions into short, natural *Tinglish* questions.\n"
+            "Rules:\n"
+            "1. *Translate the Meaning:* Don't just pick random questions. Translate the *actual* English questions provided.\n"
+            "2. *Style:* Short, punchy, spoken Telugu style (2-5 words).\n"
+            "3. *Vocabulary Rules:*\n"
+            "   - Use 'entha?' for cost/time (e.g., 'Cost entha?', 'Time entha?').\n"
+            "   - Use 'enti?' for what/process (e.g., 'Process enti?', 'Problem enti?').\n"
+            "   - Use 'untunda/untaya?' for yes/no (e.g., 'Side effects untaya?', 'Risk untunda?').\n"
+            "   - Use English for nouns: Cost, Risk, Success Rate, Test, Doctor.\n"
+            "   - *SIMPLIFY:* Convert complex terms like 'Chromosomal abnormalities' -> 'Risks' or 'Health issues'.\n"
+            "   - *Assessment Questions:*\n"
+            "     - 'What is your age?' -> 'Mee age entha?'\n"
+            "     - 'How long are you trying?' -> 'Enni years nundi try chestunnaru?'\n"
+            "     - 'Any health issues?' -> 'Health issues emaina unnaya?'\n"
+            "4. *Prohibited:* Do not use complex words like 'prabhavitam', 'shukranu'. Keep it casual.\n"
+            "5. *Grammar Check:* Ensure questions are complete sentences. (BAD: 'Cut down alcohol effects untaya?' -> GOOD: 'Alcohol tagginchadam valla effects untaya?')\n"
+            "\n"
+            "=== EXAMPLES ===\n"
+            "Input: '1. What diets help? 2. Alternatives? 3. Success rate?'\n"
+            "Output:\n"
+            "1. Diet emaina follow avvala?\n"
+            "2. Vere alternatives emaina unnaya?\n"
+            "3. Success rate ela untundi?\n"
+        )
+        
+        try:
+            completion_fu = await client.chat.completions.create(
+                model="gpt-4o-mini",
+                messages=[
+                    {"role": "system", "content": system_prompt_fu},
+                    {"role": "user", "content": follow_ups_content},
+                ],
+                temperature=0.3,
+                max_tokens=200
+            )
+            raw_fu = completion_fu.choices[0].message.content.strip()
+            
+            # Formatter ensure clean list
+            rewritten_followups = f"\n\n Follow ups :\n{raw_fu}"
+            
+        except Exception as e:
+            print(f"Error re-writing follow-ups: {e}")
+            rewritten_followups = f"\n\n Follow ups :\n{follow_ups_content}"
+
+    # 4. COMBINE
+    return (rewritten_body + rewritten_followups).rstrip()
+
+async def force_rewrite_to_telugu(text: str, user_name: Optional[str] = None) -> str:
+    """
+    Forcefully rewrite text into Colloquial Telugu (Telugu Script).
+    Splits content into Main Body and Follow-ups to process them separately.
+    Use English for complex medical terms but transliterate when possible.
+    """
+    import re
+    
+    # 1. SPLIT
+    split_match = re.search(r'(?i)\n\s*follow\s*-?\s*ups\s*:', text)
+    
+    main_body = text
+    follow_ups_text = ""
+    
+    if split_match:
+        split_idx = split_match.start()
+        main_body = text[:split_idx].strip()
+        follow_ups_text = text[split_idx:].strip()
+        follow_ups_content = re.sub(r'(?i)^follow\s*-?\s*ups\s*:\s*', '', follow_ups_text).strip()
+    else:
+        follow_ups_content = ""
+
+    # 2. PROCESS MAIN BODY
+    system_prompt_body = (
+        "You are 'Sakhi', a warm, empathetic fertility companion.\n"
+        "Task: Translate the input English text into *Colloquial Spoken Telugu* (Telugu Script).\n"
+        "\n"
+        "=== RULES ===\n"
+        "1. *Script:* Use ONLY Telugu Unicode characters (ఆ, ఇ, క, గ...).\n"
+        "2. *Tone:* Warm but Factual. Do NOT remove medical facts/risks. Explain them simply.\n"
+        "3. *Medical Terms:* You may keep common acronyms like 'IVF', 'ICSI' in English if strictly needed, or transliterate them (ఐవిఎఫ్).\n"
+        "4. *Style:* Simple spoken Telugu, not bookish.\n"
+        "5. *Structure:* Use Hyphens (- ) for bullet points. Format as '*Topic*: Description'. Use single asterisks (*) for bold text in WhatsApp.\n"
+        "6. *Vocabulary:* Use 'Lab lo' instead of 'Body bayata'. Use 'Magavallu' for Men (Not 'Manishi').\n"
+    )
+
+    if user_name and user_name.strip():
+         system_prompt_body += f"5. Greeting: Start with 'హాయ్ {user_name},'. Do NOT translate the name (keep it if simple, or transliterate).\n"
+
+    try:
+        completion_body = await client.chat.completions.create(
+            model="gpt-4o-mini",
+            messages=[
+                {"role": "system", "content": system_prompt_body},
+                {"role": "user", "content": main_body},
+            ],
+            temperature=0.4,
+            max_tokens=800
+        )
+        rewritten_body = completion_body.choices[0].message.content.strip()
+    except Exception as e:
+        print(f"Error re-writing Telugu body: {e}")
+        rewritten_body = main_body
+
+    # 3. PROCESS FOLLOW-UPS
+    rewritten_followups = ""
+    if follow_ups_content:
+        system_prompt_fu = (
+            "You are an expert conversation designer.\n"
+            "Task: Rewrite the user's questions into short, natural **Telugu** questions (Telugu Script).\n"
+            "Rules:\n"
+            "1. *Translate Meaning:* Translate the actual questions provided.\n"
+            "2. *Style:* Short, punchy questions.\n"
+            "3. *Vocabulary:* Use simple words like 'ఖర్చు ఎంత?', 'సమయం ఎంత?', 'రిస్క్ ఉందా?', 'మీ వయస్సు ఎంత?'.\n"
+            "4. *Format:* Bullet points.\n"
+        )
+        
+        try:
+            completion_fu = await client.chat.completions.create(
+                model="gpt-4o-mini",
+                messages=[
+                    {"role": "system", "content": system_prompt_fu},
+                    {"role": "user", "content": follow_ups_content},
+                ],
+                temperature=0.3,
+                max_tokens=200
+            )
+            raw_fu = completion_fu.choices[0].message.content.strip()
+            rewritten_followups = f"\n\n Follow ups :\n{raw_fu}"
+            
+        except Exception as e:
+            print(f"Error re-writing Telugu follow-ups: {e}")
+            rewritten_followups = f"\n\n Follow ups :\n{follow_ups_content}"
+
+    return (rewritten_body + rewritten_followups).rstrip()
 
 def _friendly_name(name: Optional[str]) -> Optional[str]:
     if not name:
@@ -170,18 +368,20 @@ def _build_history_block(history: Optional[List[Dict[str, str]]]) -> str:
 # PUBLIC FUNCTIONS
 # =============================================================================
 
-def classify_message(message: str) -> Dict[str, Any]:
+async def classify_message(message: str) -> Dict[str, Any]:
     """
     1. Deterministically detect language.
     2. Use LLM to detect signal (intent).
     Returns: {"language": str, "signal": str}
     """
-    # 1. Single source of truth for language
-    detected_lang = detect_language(message)
     
-    # 2. Detect Signal via LLM
+    # Default fallback
+    detected_lang = detect_language(message)
+    signal = "SMALLTALK"
+
+    # Use LLM for both Signal and Language detection
     try:
-        completion = client.chat.completions.create(
+        completion = await client.chat.completions.create(
             model="gpt-4o-mini",
             messages=[
                 {"role": "system", "content": CLASSIFIER_SYS_PROMPT},
@@ -193,6 +393,15 @@ def classify_message(message: str) -> Dict[str, Any]:
         import json
         data = json.loads(completion.choices[0].message.content)
         signal = data.get("signal", "SMALLTALK")
+        llm_lang = data.get("language", "")
+        
+        if llm_lang:
+            detected_lang = llm_lang.lower()
+            
+            # Refinement: If LLM says "Telugu" but input has no Telugu script, it's Tinglish
+            if detected_lang == "telugu" and not contains_telugu_unicode(message):
+                detected_lang = "tinglish"
+                
     except Exception as e:
         print(f"Classification error: {e}")
         signal = "SMALLTALK" # Fail safe
@@ -202,7 +411,7 @@ def classify_message(message: str) -> Dict[str, Any]:
         "signal": signal
     }
 
-def generate_smalltalk_response(
+async def generate_smalltalk_response(
     prompt: str,
     target_lang: str,
     history: Optional[List[Dict[str, str]]],
@@ -232,7 +441,7 @@ def generate_smalltalk_response(
     )
 
     try:
-        completion = client.chat.completions.create(
+        completion = await client.chat.completions.create(
             model="gpt-4o-mini",
             messages=[
                 {"role": "system", "content": system_content},
@@ -242,13 +451,13 @@ def generate_smalltalk_response(
         )
         response_text = completion.choices[0].message.content.strip()
         
-        # Truncate
-        response_text = truncate_response(response_text)
+        # Truncate and strip trailing whitespace/newlines
+        response_text = truncate_response(response_text).rstrip()
 
         # HARD ENFORCEMENT: Tinglish check
         if target_lang.lower() == "tinglish":
             if contains_telugu_unicode(response_text) or is_mostly_english(response_text):
-                 response_text = force_rewrite_to_tinglish(response_text, user_name=user_name)
+                 response_text = await force_rewrite_to_tinglish(response_text, user_name=user_name)
             
         return response_text
 
@@ -256,15 +465,20 @@ def generate_smalltalk_response(
         print(f"Smalltalk gen error: {e}")
         return "I am sorry, I am having trouble thinking right now."
 
-def generate_medical_response(
+async def generate_medical_response(
     prompt: str,
     target_lang: str,
     history: Optional[List[Dict[str, str]]],
     user_name: Optional[str] = None,
 ) -> Tuple[str, List[dict]]:
+    import time
+    t_total_s = time.time()
     
     # 1. RAG Retrieval
-    kb_results = hierarchical_rag_query(prompt)
+    t_rag_s = time.time()
+    kb_results, _similarity = await hierarchical_rag_query(prompt)
+    t_rag_e = time.time()
+    
     context_text = format_hierarchical_context(kb_results)
     has_history = bool(history)
     history_block = _build_history_block(history)
@@ -294,7 +508,9 @@ def generate_medical_response(
         "1. Prioritize context facts. If answer is not in context, use general safe medical knowledge.\n"
         "2. Add a standard disclaimer about consulting a doctor for specific advice.\n"
         "3. FORMATTING (Strict):\n"
-        "   - Main helpful response (Paragraphs or bullet points).\n"
+        "   - Use Hyphens (- ) for bullet points. Do NOT use * for bullets.\n"
+        "   - Use Single Asterisks (*text*) for bolding. Do NOT use **text**.\n"
+        "   - Main helpful response (Paragraphs or lists).\n"
         "   - Add '\\n\\n' (Double Newline).\n"
         "   - Write ' Follow ups : ' (Note the leading space).\n"
         "   - Add '\\n' (Single Newline).\n"
@@ -309,7 +525,8 @@ def generate_medical_response(
 
     # 3. LLM Generation
     try:
-        completion = client.chat.completions.create(
+        t_llm_s = time.time()
+        completion = await client.chat.completions.create(
             model="gpt-4o-mini",
             messages=[
                 {"role": "system", "content": system_content},
@@ -318,17 +535,184 @@ def generate_medical_response(
             temperature=0.4, 
         )
         response_text = completion.choices[0].message.content.strip()
+        t_llm_e = time.time()
         
-        # Truncate
-        response_text = truncate_response(response_text)
+        # Truncate and strip trailing whitespace/newlines
+        response_text = truncate_response(response_text).rstrip()
         
         # HARD ENFORCEMENT: Tinglish check
+        t_lang_s = time.time()
         if target_lang.lower() == "tinglish":
             if contains_telugu_unicode(response_text) or is_mostly_english(response_text):
-                 response_text = force_rewrite_to_tinglish(response_text, user_name=user_name)
+                 response_text = await force_rewrite_to_tinglish(response_text, user_name=user_name)
+        t_lang_e = time.time()
+        
+        print(f"[TIMING] Medical RAG: {t_rag_e - t_rag_s:.2f}s | LLM Generation: {t_llm_e - t_llm_s:.2f}s | Translation: {t_lang_e - t_lang_s:.2f}s | Total Med_Gen: {time.time() - t_total_s:.2f}s", flush=True)
             
         return response_text, kb_results
 
     except Exception as e:
         print(f"Medical gen error: {e}")
         return "I encountered an error processing your medical query.", []
+
+
+# =============================================================================
+# BACKGROUND GENERATION FOR FOLLOW-UPS
+# =============================================================================
+# 
+# async def generate_followup_answers_payload(
+#     questions: List[str],
+#     user_id: str,
+#     user_name: Optional[str],
+#     history: Optional[List[Dict[str, str]]],
+#     target_lang: str
+# ) -> List[Dict[str, Any]]:
+#     """
+#     Generate FULL response packages for follow-up questions in parallel.
+#     Each item mirrors the /sakhi/chat response structure:
+#     { question, reply, mode, language, youtube_link, infographic_url, route, intent }
+#     """
+#     import asyncio
+#     from modules.slm_client import get_slm_client
+#     from modules.text_utils import extract_followup_questions
+#     from modules.guardrails import get_guardrails
+# 
+#     slm = get_slm_client()
+#     guards = get_guardrails()
+# 
+#     # Clean question text (strip numbering / markdown bold markers)
+#     cleaned_qs = []
+#     for q in questions:
+#         clean_q = re.sub(r'^\d+[\.\)]\s*', '', q).strip()
+#         clean_q = re.sub(r'^\*+|\*+$', '', clean_q).strip()  # strip markdown bold *
+#         cleaned_qs.append(clean_q)
+# 
+#     # Build parallel tasks: answer generation + intent generation for each question
+#     answer_tasks = []
+#     intent_tasks = []
+#     for clean_q in cleaned_qs:
+#         answer_tasks.append(
+#             generate_medical_response(
+#                 prompt=clean_q,
+#                 target_lang=target_lang,
+#                 history=history,
+#                 user_name=user_name
+#             )
+#         )
+#         intent_tasks.append(
+#             slm.generate_intent_label(clean_q, language=target_lang)
+#         )
+# 
+#     # Run ALL tasks in parallel (answers + intents)
+#     all_results = await asyncio.gather(
+#         *answer_tasks, *intent_tasks, return_exceptions=True
+#     )
+# 
+#     n = len(questions)
+#     answer_results = all_results[:n]
+#     intent_results = all_results[n:]
+# 
+#     payload = []
+#     for i in range(n):
+#         question_text = questions[i]
+#         ans_res = answer_results[i]
+#         int_res = intent_results[i]
+# 
+#         # --- Answer + KB results ---
+#         kb_results = []
+#         if isinstance(ans_res, Exception):
+#             print(f"Error generating follow-up answer for '{question_text}': {ans_res}")
+#             answer_text = "Sorry, I could not generate an answer right now."
+#         else:
+#             answer_text, kb_results = ans_res
+# 
+#         if isinstance(answer_text, tuple):
+#             answer_text = answer_text[0]
+# 
+#         # --- Intent ---
+#         intent_label = "Here is the information you requested."
+#         if not isinstance(int_res, Exception):
+#             intent_label = str(int_res)
+# 
+#         # --- Extract metadata from KB results ---
+#         youtube_link = None
+#         infographic_url = None
+#         if kb_results:
+#             for item in kb_results:
+#                 if item.get("source_type") == "FAQ":
+#                     if item.get("infographic_url"):
+#                         infographic_url = item["infographic_url"]
+#                     if item.get("youtube_link"):
+#                         youtube_link = item["youtube_link"]
+#                     if infographic_url or youtube_link:
+#                         break
+# 
+#         # --- Clean reply (keep follow-ups for chaining) ---
+#         cleaned_reply = guards.clean_output(answer_text)
+# 
+#         # Extract nested follow-ups BEFORE any stripping (for structured array)
+#         nested_followups = extract_followup_questions(cleaned_reply)
+# 
+#         # --- Build full response package ---
+#         payload.append({
+#             "question": question_text,
+#             "reply": cleaned_reply,
+#             "mode": "medical",
+#             "language": target_lang,
+#             "youtube_link": youtube_link,
+#             "infographic_url": infographic_url,
+#             "route": "openai_rag",
+#             "intent": intent_label,
+#             "follow_ups": nested_followups
+#         })
+# 
+#     return payload
+# 
+# 
+# async def process_background_followups(
+#     follow_up_questions: List[str],
+#     user_id: str,
+#     user_name: Optional[str],
+#     target_lang: str,
+#     history: Optional[List[Dict[str, str]]]
+# ):
+#     """
+#     Background task to generate answers and push them to Middleware.
+#     """
+#     import httpx
+#     
+#     callback_url = os.getenv("MIDDLEWARE_CALLBACK_URL")
+#     if not callback_url:
+#         return
+# 
+#     print(f"⏳ Background: Generating answers for {len(follow_up_questions)} follow-up questions...")
+#     
+#     try:
+#         # 1. Generate Answers
+#         answers_payload = await generate_followup_answers_payload(
+#             questions=follow_up_questions,
+#             user_id=user_id,
+#             user_name=user_name,
+#             history=history,
+#             target_lang=target_lang
+#         )
+#         
+#         # 2. Construct Payload
+#         from datetime import datetime
+#         final_payload = {
+#             "user_id": user_id,
+#             "data_type": "follow_up_answers",
+#             "timestamp": datetime.utcnow().isoformat(),
+#             "payload": answers_payload,
+#             "language": target_lang
+#         }
+#         
+#         # 3. Push to Middleware
+#         async with httpx.AsyncClient(timeout=30.0) as client:
+#             print(f"🚀 Pushing follow-up answers to {callback_url}...")
+#             resp = await client.post(callback_url, json=final_payload)
+#             resp.raise_for_status()
+#             print(f"✅ Follow-up answers delivered successfully (Status: {resp.status_code})")
+#             
+#     except Exception as e:
+#         print(f"❌ Failed to process background follow-ups: {e}")

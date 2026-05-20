@@ -4,8 +4,7 @@ import uuid
 import json
 import logging
 
-# Reverting to Main DB client
-from supabase_client import supabase_insert, supabase_select 
+from supabase_client import async_supabase_insert, async_supabase_select
 
 from modules.security import encrypt_message, decrypt_message
 # from modules.secure_db import get_secure_db # No longer used
@@ -13,7 +12,7 @@ from modules.translation_service import translate_query
 
 logger = logging.getLogger(__name__)
 
-def _save_message(user_id: str, message: str, lang: str, message_type: str, chat_id: str | None = None):
+async def _save_message(user_id: str, message: str, lang: str, message_type: str, chat_id: str | None = None):
     """
     Translates -> Encrypts -> Saves to MAIN DB (sakhi_encrypted_chats).
     """
@@ -21,7 +20,7 @@ def _save_message(user_id: str, message: str, lang: str, message_type: str, chat
     english_text = message
     if lang != "en":
         try:
-           english_text = translate_query(message, target_lang="en")
+           english_text = await translate_query(message, target_lang="en")
         except Exception as e:
            logger.warning(f"Failed to translate message for storage: {e}")
            english_text = message
@@ -39,35 +38,31 @@ def _save_message(user_id: str, message: str, lang: str, message_type: str, chat
         "language": "en",
         "created_at": datetime.utcnow().isoformat(),
     }
-    # Note: 'chat_id' is optional in schema, we can add if needed
-    # if chat_id:
-    #     payload["chat_id"] = chat_id 
-
-    # 3. Insert into Main DB
-    return supabase_insert("sakhi_encrypted_chats", payload)
+    if chat_id:
+        payload["chat_id"] = chat_id
+    return await async_supabase_insert("sakhi_encrypted_chats", payload)
 
 
-def save_user_message(user_id: str, text: str, lang: str = "en"):
-    return _save_message(user_id, text, lang, "user")
+async def save_user_message(user_id: str, text: str, lang: str = "en"):
+    return await _save_message(user_id, text, lang, "user")
 
 
-def save_sakhi_message(user_id: str, text: str, lang: str = "en"):
+async def save_sakhi_message(user_id: str, text: str, lang: str = "en"):
     chat_id = str(uuid.uuid4())
-    return _save_message(user_id, text, lang, "assistant", chat_id=chat_id)
+    return await _save_message(user_id, text, lang, "sakhi", chat_id=chat_id)
 
 
-def save_conversation(user_id: str, message: str, message_type: str, language: str):
-    return _save_message(user_id, message, language, message_type)
+async def save_conversation(user_id: str, message: str, message_type: str, language: str):
+    return await _save_message(user_id, message, language, message_type)
 
 
-def get_last_messages(user_id: str, limit: int = 5):
+async def get_last_messages(user_id: str, limit: int = 5):
     """
     Fetch encrypted chats from MAIN DB, Decrypt, and return.
     """
-    # 1. Fetch from Main DB
-    rows = supabase_select(
+    rows = await async_supabase_select(
         "sakhi_encrypted_chats",
-        select="*",
+        select="user_id,message_content,nonce,role,language,created_at,chat_id",
         filters=f"user_id=eq.{user_id}",
         limit=50 # Grab more to sort
     )
@@ -83,6 +78,8 @@ def get_last_messages(user_id: str, limit: int = 5):
     # Process from Oldest -> Newest
     for r in reversed(recent): 
         role = r.get("role", "user")
+        if role == "assistant":
+            role = "sakhi"
         cipher_text = r.get("message_content", "")
         nonce = r.get("nonce", "")
         
@@ -104,3 +101,4 @@ def get_last_messages(user_id: str, limit: int = 5):
         history.append({"role": role, "content": content})
 
     return history
+

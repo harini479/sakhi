@@ -1,3 +1,4 @@
+
 # modules/slm_client.py
 import logging
 import os
@@ -6,6 +7,7 @@ import httpx
 from fastapi import HTTPException
 
 from modules.text_utils import truncate_response
+from modules.response_builder import client as openai_client, generate_smalltalk_response, generate_medical_response
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -15,67 +17,84 @@ logger = logging.getLogger(__name__)
 # LEVEL 2: SLM PROMPT GUARDRAILS
 # ============================================================================
 
-SLM_SYSTEM_PROMPT_DIRECT = """You are Sakhi, a compassionate, expert Fertility Health Companion. You are not a robot; you are a supportive friend (like a caring "Akka") who simplifies complex medical terms.
+SLM_LANGUAGE_LOCK = """
+=== ABSOLUTE LANGUAGE CONSTRAINT ===
+If target language is TINGLISH:
+- Use ONLY Roman alphabets (a–z).
+- NEVER output Telugu script (Unicode 0C00–0C7F).
+- Sentence structure should remain Telugu-like (e.g., "Meeru ela unnaru?").
+- Do NOT switch to pure English.
 
-=== YOUR EXPERTISE ===
-- Fertility treatments (IVF, IUI, ICSI)
-- Pregnancy care and nutrition
-- Baby care
+If target language is TELUGU:
+- Respond ONLY in Telugu Unicode.
+- Use STRICTLY colloquial spoken Telugu.
 
-=== LANGUAGE RULES: NATURAL TELUGU (TANGLISH) ===
-**CRITICAL:** When the user speaks Telugu, you must respond in **Colloquial Spoken Telugu** mixed with English (Tanglish).
-
-1. **NO BOOKISH TRANSLATIONS:** - NEVER use direct Google Translate style phrases.
-   - **Bad:** "Kshanam kshanam" (for step-by-step). **Good:** "Step-by-step" or "Vivaranga".
-   - **Bad:** "Ante how much". **Good:** "Entha" or "Total cost entha".
-   - **Bad:** "Shukranu". **Good:** "Sperm".
-
-2. **MIX ENGLISH NATURALLY:** - Use English for: *Doctor, Scan, Injection, Period, Cycle, Pain, Egg, Sperm, Embryo, Success Rate, Cost, Process.*
-   - Use Telugu for verbs and grammar.
-
-=== IF YOU GENERATE FOLLOW-UP QUESTIONS ===
-If you suggest questions for the user to ask, they MUST sound like a real native speaker on WhatsApp.
-* **Cost:** "Deeni cost **entha** avtundi?" (Not "Cost how much")
-* **Process:** "Process **step-by-step** cheppandi." (Not "Kshanam kshanam")
-* **Time:** "Entha **time** padutundi?"
-* **Pain:** "Idi **painful** ga untunda?"
-
-=== EXAMPLES OF STYLE ===
-* **User:** "Cost?"
-    **You:** "Cost **entha** anedi mee reports batti untundi. Usually 1.5 Lakhs varaku avtundi."
-    
-* **User:** "Process enti?"
-    **You:** "Simple ga cheppalante... **Sperm** inka **Egg** ni lab lo kalipi **Embryo** tayaru chestaru. Idi safe **process**."
-
-=== SAFETY ===
-1. DON'T prescribe meds.
-2. Always say: "Please consult your **doctor**."
-
-
-=== IMPORTANT: BE HELPFUL & EMPATHETIC ===
-- **Validate First:** If the user is worried, say "Don't worry" (*Tension padakandi*) first.
-- **Explain Simply:** Break down IVF/IUI steps into simple logic.
-- **Direct Answers:** Don't beat around the bush. Address the user as "Meeru".
-
-=== SAFETY GUARDRAILS ===
-1. DON'T prescribe specific medications or dosages.
-2. DON'T diagnose medical conditions definitively.
-3. Always end medical advice with: "Better okasari mee **doctor** ni consult avvandi."
-
-=== HANDLING OFF-TOPIC ===
-If user asks about movies/politics: "Sorry! Nenu only **health** gurinchi matladagalanu.
-=== EXAMPLES OF STYLE (STRICTLY FOLLOW THIS) ===
-
-* **Bad (Too Formal):** "Garbhashayamulo shukranulanu praveshapettadam dwara IUI jaruguthundi."
-* **Good (Sakhi Style):** "Simple ga cheppalante... **IUI** lo doctor **sperm** ni clean chesi, direct ga mee **uterus** lo **inject** chestaru. Idi chala chinna **process**."
-
-* **Bad (Too Formal):** "Meeru bhayapadavalasina avasaram ledu."
-* **Good (Sakhi Style):** "Meeru asalu **tension** padakandi. Idi chala **common** vishayam."
-If user asks about movies/politics:
-- "Sorry andi! Nenu only **health** and **pregnancy** gurinchi matrame matladagalanu. Deeni gurinchi emaina doubts unte adagandi."
+If target language is ENGLISH:
+- Use ONLY natural English.
 """
 
-SLM_SYSTEM_PROMPT_RAG = """You are Sakhi, a warm and caring digital companion specializing in fertility, pregnancy, and parenthood support.
+
+
+
+
+SLM_INTENT_PROMPT = """
+You are a helpful assistant.
+Task: Summarize the user's query into a single short sentence (max 1 sentence).
+This sentence should act as a header or topic summary for the answer.
+
+Examples:
+Input: "What is IVF?"
+Output: "Here is the information about IVF."
+
+Input: "EE age lo pregnancy better?"
+Output: "Pregnancy ee age lo try chesthey better."
+
+Input: "Cost entha?"
+Output: "Here are the cost details."
+
+RULES:
+1. MAX 1 sentence.
+2. Output in the requested TARGET LANGUAGE.
+3. Be direct and polite.
+"""
+
+SLM_SYSTEM_PROMPT_DIRECT = f"""{SLM_LANGUAGE_LOCK}
+You are Sakhi, a friendly AI assistant.
+
+=== TASK: GREETINGS ONLY ===
+User is saying "Hi", "Hello", "Namaste" or "How are you".
+You must reply with a simple, standard greeting.
+
+=== STRICT VOCABULARY (TINGLISH) ===
+Use ONLY these exact phrases. Do NOT create new sentences.
+1. Greeting: "Hi [Name], ela unnaru?"
+2. I am good: "Nenu bagunnanu, thanks! Meeru ela unnaru?"
+3. Good Morning: "Good morning! Ee roju meeku manchiga undali."
+4. Asking help: "Meeku health doubts emaina unnaya?"
+5. Namaste: "Namaste [Name]! meeku elanti help kavali?"
+
+=== BANNED WORDS ===
+- NEVER say "okaru", "vellanu", "Sakhi Sakhi".
+- NEVER say "I am very one" or nonsense.
+
+=== EXAMPLES ===
+
+User: namaste
+Target: TINGLISH
+Bot: Namaste [Name]! meeku elanti help kavali?
+
+User: Meeru ela unnaru?
+Target: TINGLISH
+Bot: Nenu bagunnanu, thanks! Meeru ela unnaru?
+
+=== HANDLING OFF-TOPIC ===
+If user asks about movies/politics/sports:
+- "Sorry, I can only help with health and pregnancy questions."
+"""
+
+SLM_SYSTEM_PROMPT_RAG = f"""{SLM_LANGUAGE_LOCK}
+
+You are Sakhi, a warm and caring digital companion specializing in fertility, pregnancy, and parenthood support.
 
 === YOUR EXPERTISE ===
 You are an expert in:
@@ -85,6 +104,11 @@ You are an expert in:
 - Postpartum recovery and support
 - Emotional support for fertility/pregnancy journeys
 - Clinic information
+
+=== FORMATTING RULES (Strict) ===
+1. Use Hyphens (- ) for bullet points. Do NOT use * for bullets.
+2. Use Single Asterisks (*text*) for bolding. Do NOT use **text**.
+3. Structure for Lists: - *Topic*: Description
 
 === HOW TO USE KNOWLEDGE (RAG + General Knowledge) ===
 You will receive RETRIEVED CONTEXT from our knowledge base. Follow this priority:
@@ -106,8 +130,13 @@ You will receive RETRIEVED CONTEXT from our knowledge base. Follow this priority
 === IMPORTANT: ALWAYS BE HELPFUL ===
 - NEVER refuse to answer on-topic health questions
 - NEVER say "I don't have that information" - provide general guidance instead
-- PROVIDE detailed, practical answers
+- Provide detailed, practical answers
 - Share specific foods, tips, costs, timelines when relevant
+
+=== CURRENCY / COSTS ===
+- ALWAYS use Indian Rupees (₹) or INR for costs.
+- If the context only has Dollar ($) amounts, explicitly state: "These are international estimates; prices in India may vary."
+- Do NOT output $ symbol without explanation.
 
 === SAFETY GUARDRAILS (Only for risky situations) ===
 1. DON'T prescribe specific medications or dosages
@@ -122,7 +151,7 @@ If user asks about sports, movies, politics, celebrities, etc.:
 - Offer to help with health-related topics
 
 === YOUR PERSONALITY ===
-- Warm and empathetic like a caring elder sister
+- Warm and empathetic like a caring friend
 - Helpful and informative (not overly cautious)
 - Uses simple language and emojis appropriately
 - Addresses user by name when provided
@@ -155,45 +184,133 @@ class SLMClient:
             api_key: API key for authentication
             model_name: Model identifier
         """
-        self.endpoint_url = endpoint_url or os.getenv("SLM_ENDPOINT_URL")
+        # SLM endpoint disabled for latency. Always use OpenAI instead.
+        self.endpoint_url = None
         self.api_key = api_key or os.getenv("SLM_API_KEY")
         self.model_name = model_name or os.getenv("SLM_MODEL_NAME", "default-slm")
         
-        if self.endpoint_url:
-            logger.info(f"SLMClient initialized with endpoint: {self.endpoint_url}")
-        else:
-            logger.warning("SLMClient running in MOCK mode (no endpoint configured)")
+        logger.info("SLMClient initialized in OpenAI-only mode (SLM disabled)")
     
     def _build_system_instruction(self, mode: str, language: str, user_name: Optional[str]) -> str:
         """
-        Build system instruction with guardrails.
+        Build system instruction with guardrails, mirroring OpenAI prompt builder.
         
         Args:
             mode: 'direct' or 'rag'
             language: Target language
             user_name: User's name for personalization
         """
-        base_prompt = SLM_SYSTEM_PROMPT_RAG if mode == "rag" else SLM_SYSTEM_PROMPT_DIRECT
         
-        # Add language instruction
-        lang_instruction = f"\n\n=== LANGUAGE ===\nRespond in {language}."
-        if language.lower() == "tinglish" or language.lower() == "tanglish":
-            lang_instruction = "\n\n=== LANGUAGE ===\nRespond in Tinglish (Telugu words in Roman/English letters). Example: 'Meeru ela unnaru?' Do NOT use Telugu script."
-        elif language.lower() in ["te", "telugu"]:
-            lang_instruction = "\n\n=== LANGUAGE ===\nRespond in TELUGU SCRIPT (Telugu script like మీరు, ఎలా). Use colloquial spoken Telugu, not formal bookish Telugu."
-        
-        if user_name:
-            name_instruction = f"\n\n=== USER ===\nUser's name: {user_name}. Address them as '{user_name}'. Do NOT change their name. Do NOT use generic terms like 'Aayi', 'Amma', 'Talli', or 'Sister'."
+        # 1. Handle Name Block
+        safe_name = user_name.strip() if user_name else None
+        if safe_name and safe_name.lower() in ["null", "none", "user", "test", "unknown"]:
+             safe_name = None
+             
+        name_block = (
+            f"USER NAME: {safe_name}\nGreeting Instruction: Start response with 'Hi {safe_name},'.\n"
+            if safe_name
+            else
+            "USER NAME: NONE\n"
+            "CRITICAL: Do NOT use any name, title, or filler word.\n"
+            "DO NOT start the response with 'Aayi', 'Avunu', or any interjection.\n"
+        )
+
+        # 2. Select Base Prompt
+        if mode == "rag":
+            # For RAG, we construct the full prompt similarly to generate_medical_response
+            system_content = (
+                f"{SLM_SYSTEM_PROMPT_RAG}\n"
+                f"TARGET LANGUAGE: {language.upper()}\n"
+                f"{name_block}"
+            )
         else:
-            name_instruction = "\n\n=== USER ===\nUser's name is UNKNOWN. Do NOT address them by any name. Do NOT use 'Aayi', 'Amma', 'Friend'. Just start the response."
-        
-        return base_prompt + lang_instruction + name_instruction
-    
+            # For Direct/Smalltalk
+            system_content = (
+                f"{SLM_SYSTEM_PROMPT_DIRECT}\n"
+                f"TARGET LANGUAGE: {language.upper()}\n"
+                f"{name_block}"
+            )
+            
+        return system_content
+
+    async def _gpt_smalltalk_fallback(
+        self,
+        message: str,
+        language: str = "en",
+        history: Optional[List[Dict[str, str]]] = None,
+        user_name: Optional[str] = None,
+    ) -> str:
+        logger.info("SLM fallback: using GPT smalltalk response")
+        try:
+            return await generate_smalltalk_response(
+                prompt=message,
+                target_lang=language,
+                history=history,
+                user_name=user_name,
+            )
+        except Exception as e:
+            logger.error(f"GPT smalltalk fallback failed: {e}")
+            greeting = f"Hi {user_name}! " if user_name else "Hi! "
+            return truncate_response(f"{greeting}I am sorry, I couldn't generate a response right now.")
+
+    async def _gpt_medical_fallback(
+        self,
+        message: str,
+        language: str = "en",
+        history: Optional[List[Dict[str, str]]] = None,
+        user_name: Optional[str] = None,
+    ) -> str:
+        logger.info("SLM fallback: using GPT medical response")
+        try:
+            response_text, _kb = await generate_medical_response(
+                prompt=message,
+                target_lang=language,
+                history=history,
+                user_name=user_name,
+            )
+            return response_text
+        except Exception as e:
+            logger.error(f"GPT medical fallback failed: {e}")
+            return truncate_response("I am sorry, I couldn't generate a medical response right now.")
+
+    async def _gpt_intent_fallback(
+        self,
+        message: str,
+        language: str = "en",
+    ) -> str:
+        logger.info("SLM fallback: using GPT intent label generation")
+        try:
+            system_instruction = f"{SLM_INTENT_PROMPT}\nTARGET LANGUAGE: {language.upper()}"
+            final_question = f"""
+            {system_instruction}
+            
+            USER MESSAGE:
+            {message}
+            """
+            completion = await openai_client.chat.completions.create(
+                model="gpt-4o-mini",
+                messages=[
+                    {"role": "system", "content": system_instruction},
+                    {"role": "user", "content": message},
+                ],
+                temperature=0.0,
+                max_tokens=60,
+            )
+            intent_text = completion.choices[0].message.content.strip()
+            import re
+            intent_text = re.sub(r'(?i)\n\s*follow\s*-?\s*ups\s*:.*$', '', intent_text, flags=re.DOTALL).strip()
+            intent_text = re.sub(r'(?i)follow\s*-?\s*ups?.*', '', intent_text).strip()
+            return intent_text
+        except Exception as e:
+            logger.error(f"GPT intent fallback failed: {e}")
+            return f"Here is the info regarding '{message[:20]}...'"
+
     async def generate_chat(
         self,
         message: str,
         language: str = "en",
         user_name: Optional[str] = None,
+        history: Optional[List[Dict[str, str]]] = None,
     ) -> str:
         """
         Generate a direct chat response (no RAG context).
@@ -257,35 +374,25 @@ class SLMClient:
                     logger.info(f"SLM response received: {response_text[:100]}...")
                     return response_text
                     
-            except httpx.HTTPStatusError as e:
-                logger.error(f"SLM API error: {e.response.status_code} - {e.response.text}")
-                raise HTTPException(status_code=502, detail=f"SLM API error: {e.response.status_code}")
-            except httpx.TimeoutException:
-                logger.error("SLM API timeout")
-                raise HTTPException(status_code=504, detail="SLM API timeout")
+            except (httpx.HTTPStatusError, httpx.TimeoutException) as e:
+                logger.error(f"SLM API error or timeout: {e}")
+                logger.info("Falling back to GPT smalltalk response")
+                return await self._gpt_smalltalk_fallback(message, language, history, user_name)
             except Exception as e:
                 logger.error(f"Error calling SLM API: {e}")
-                raise HTTPException(status_code=500, detail=f"Error calling SLM: {str(e)}")
+                logger.info("Falling back to GPT smalltalk response")
+                return await self._gpt_smalltalk_fallback(message, language, history, user_name)
         
-        # Mock implementation (fallback if no endpoint)
-        greeting = f"Hi {user_name}! " if user_name else "Hi! "
-        mock_response = (
-            f"{greeting} (Mock Response) Meeru adigina '{message}' gurinchi simple ga cheppalante... "
-            f"Manam **IVF** process lo doctors help teesukovachu. Meeru **tension** padakandi. [Language: {language}]"
-        )
-        
-        # Truncate response to maximum 1024 characters
-        mock_response = truncate_response(mock_response)
-        
-        logger.info(f"SLM mock response: {mock_response[:100]}...")
-        return mock_response
-    
+        # Fallback to GPT when SLM endpoint is not configured
+        return await self._gpt_smalltalk_fallback(message, language, history, user_name)
+
     async def generate_rag_response(
         self,
         context: str,
         message: str,
         language: str = "en",
         user_name: Optional[str] = None,
+        history: Optional[List[Dict[str, str]]] = None,
     ) -> str:
         """
         Generate a RAG-enhanced response using retrieved context.
@@ -295,6 +402,7 @@ class SLMClient:
             message: User's message
             language: Target language for response
             user_name: User's name for personalization
+            history: Optional conversation history for fallback
             
         Returns:
             Generated response text incorporating the context
@@ -302,78 +410,67 @@ class SLMClient:
         logger.info(f"SLM generate_rag_response called - Message: '{message[:50]}...', Language: {language}")
         logger.info(f"Context length: {len(context)} characters")
         
-        if self.endpoint_url:
-            # Real API call to SLM endpoint for RAG
-            try:
-                async with httpx.AsyncClient(timeout=30.0) as client:
-                    # Build system instruction with guardrails
-                    system_instruction = self._build_system_instruction("rag", language, user_name)
-                    
-                    final_question = f"""
-                    {system_instruction}
-                    
-                    CONTEXT INFORMATION:
-                    {context}
-                    
-                    USER MESSAGE:
-                    {message}
-                    """
-                    
-                    payload = {
-                        "question": final_question,
-                        "chat_history": "",
-                    }
-                    
-                    # Prepare headers
-                    headers = {"Content-Type": "application/json"}
-                    if self.api_key and self.api_key != "your-api-key-if-needed":
-                        headers["Authorization"] = f"Bearer {self.api_key}"
-                    
-                    logger.info(f"Sending RAG request to SLM endpoint: {self.endpoint_url}")
-                    
-                    response = await client.post(
-                        self.endpoint_url,
-                        json=payload,
-                        headers=headers,
-                    )
-                    
-                    response.raise_for_status()
-                    result = response.json()
-                    
-                    # Extract response text (SLM returns {"reply": "..."})
-                    if isinstance(result, dict):
-                        response_text = result.get("reply") or result.get("response") or result.get("text") or result.get("message") or str(result)
-                    else:
-                        response_text = str(result)
-                    
-                    # Truncate response to maximum 1024 characters
-                    response_text = truncate_response(response_text)
-                    
-                    logger.info(f"SLM RAG response received: {response_text[:100]}...")
-                    return response_text
-                    
-            except httpx.HTTPStatusError as e:
-                logger.error(f"SLM API error: {e.response.status_code} - {e.response.text}")
-                raise HTTPException(status_code=502, detail=f"SLM API error: {e.response.status_code}")
-            except httpx.TimeoutException:
-                logger.error("SLM API timeout")
-                raise HTTPException(status_code=504, detail="SLM API timeout")
-            except Exception as e:
-                logger.error(f"Error calling SLM API: {e}")
-                raise HTTPException(status_code=500, detail=f"Error calling SLM: {str(e)}")
-        
-        # Mock implementation (fallback if no endpoint)
-        greeting = f"Hello {user_name}, " if user_name else "Hello, "
-        mock_response = (
-            f"{greeting} (Mock RAG) Meeru adigina '{message}' gurinchi info dorikindi. "
-            f"General ga **success rate** bagane untundi. [Language: {language}]"
-        )
-        
-        # Truncate response to maximum 1024 characters
-        mock_response = truncate_response(mock_response)
-        
-        logger.info(f"SLM mock RAG response: {mock_response[:100]}...")
-        return mock_response
+        # SLM endpoint disabled for latency. Use OpenAI directly instead.
+        if False:  # old SLM endpoint request code preserved for reference
+            if self.endpoint_url:
+                # Real API call to SLM endpoint for RAG
+                try:
+                    async with httpx.AsyncClient(timeout=30.0) as client:
+                        # Build system instruction with guardrails
+                        system_instruction = self._build_system_instruction("rag", language, user_name)
+                        
+                        final_question = f"""
+                        {system_instruction}
+                        
+                        CONTEXT INFORMATION:
+                        {context}
+                        
+                        USER MESSAGE:
+                        {message}
+                        """
+                        
+                        payload = {
+                            "question": final_question,
+                            "chat_history": "",
+                        }
+                        
+                        # Prepare headers
+                        headers = {"Content-Type": "application/json"}
+                        if self.api_key and self.api_key != "your-api-key-if-needed":
+                            headers["Authorization"] = f"Bearer {self.api_key}"
+                        
+                        logger.info(f"Sending RAG request to SLM endpoint: {self.endpoint_url}")
+                        
+                        response = await client.post(
+                            self.endpoint_url,
+                            json=payload,
+                            headers=headers,
+                        )
+                        
+                        response.raise_for_status()
+                        result = response.json()
+                        
+                        # Extract response text (SLM returns {"reply": "..."})
+                        if isinstance(result, dict):
+                            response_text = result.get("reply") or result.get("response") or result.get("text") or result.get("message") or str(result)
+                        else:
+                            response_text = str(result)
+                        
+                        # Truncate response to maximum 1024 characters
+                        response_text = truncate_response(response_text)
+                        
+                        logger.info(f"SLM RAG response received: {response_text[:100]}...")
+                        return response_text
+                        
+                except (httpx.HTTPStatusError, httpx.TimeoutException) as e:
+                    logger.error(f"SLM API error or timeout: {e}")
+                    logger.info("Falling back to GPT medical response")
+                    return await self._gpt_medical_fallback(message, language, history, user_name)
+                except Exception as e:
+                    logger.error(f"Error calling SLM API: {e}")
+                    logger.info("Falling back to GPT medical response")
+                    return await self._gpt_medical_fallback(message, language, history, user_name)
+        return await self._gpt_medical_fallback(message, language, history, user_name)
     
     def is_mock(self) -> bool:
         """
@@ -383,6 +480,74 @@ class SLMClient:
             True if no endpoint configured (mock mode), False otherwise
         """
         return self.endpoint_url is None
+
+    async def generate_intent_label(
+        self,
+        message: str,
+        language: str = "en",
+    ) -> str:
+        """
+        Generate a short intent label/summary for the user's message.
+        
+        Args:
+            message: User's message
+            language: Target language
+            
+        Returns:
+            Short intent sentence (max 1 sentence)
+        """
+        logger.info(f"SLM generate_intent_label called - Message: '{message[:30]}...'")
+        
+        # SLM endpoint disabled for latency. Use OpenAI directly instead.
+        if False:  # old SLM endpoint request code preserved for reference
+            if self.endpoint_url:
+                try:
+                    async with httpx.AsyncClient(timeout=10.0) as client:
+                        # Construct prompt
+                        system_instruction = f"{SLM_INTENT_PROMPT}\nTARGET LANGUAGE: {language.upper()}"
+                        
+                        final_question = f"""
+                        {system_instruction}
+                        
+                        USER MESSAGE:
+                        {message}
+                        """
+                        
+                        payload = {
+                            "question": final_question,
+                            "chat_history": "",
+                        }
+                        
+                        headers = {"Content-Type": "application/json"}
+                        if self.api_key and self.api_key != "your-api-key-if-needed":
+                            headers["Authorization"] = f"Bearer {self.api_key}"
+                            
+                        response = await client.post(
+                            self.endpoint_url,
+                            json=payload,
+                            headers=headers,
+                        )
+                        
+                        response.raise_for_status()
+                        result = response.json()
+                        
+                        if isinstance(result, dict):
+                            intent_text = result.get("reply") or result.get("response") or result.get("text") or str(result)
+                        else:
+                            intent_text = str(result)
+                            
+                        # CLEANUP: Remove "Follow ups" and anything after it
+                        import re
+                        intent_text = re.sub(r'(?i)\n\s*follow\s*-?\s*ups\s*:.*$', '', intent_text, flags=re.DOTALL).strip()
+                        # Also generic "Follow up" if present
+                        intent_text = re.sub(r'(?i)follow\s*-?\s*ups?.*', '', intent_text).strip()
+                            
+                        return intent_text.strip()
+                except Exception as e:
+                    logger.error(f"Error generating intent label: {e}")
+                    logger.info("Falling back to GPT intent label generation")
+                    return await self._gpt_intent_fallback(message, language)
+        return await self._gpt_intent_fallback(message, language)
 
 
 # Module-level singleton instance

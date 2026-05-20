@@ -3,9 +3,9 @@ import re
 
 from supabase_client import (
     generate_user_id,
-    supabase_insert,
-    supabase_select,
-    supabase_update,
+    async_supabase_insert,
+    async_supabase_select,
+    async_supabase_update,
 )
 
 
@@ -21,7 +21,7 @@ def _normalize_phone(phone: str | None) -> str | None:
     return digits or None
 
 
-def create_user(
+async def create_user(
     name: str,
     email: str,
     password: str,
@@ -50,7 +50,7 @@ def create_user(
         "relation_to_patient": relation,
     }
 
-    inserted = supabase_insert("sakhi_users", data)
+    inserted = await async_supabase_insert("sakhi_users", data)
     if isinstance(inserted, list) and inserted:
         return inserted[0]
     if isinstance(inserted, dict):
@@ -58,29 +58,29 @@ def create_user(
     raise Exception("Unexpected response while creating user")
 
 
-def update_relation(user_id: str, relation: str):
+async def update_relation(user_id: str, relation: str):
     if not user_id:
         raise ValueError("user_id is required")
     if not relation:
         raise ValueError("relation is required")
     match = f"user_id=eq.{user_id}"
-    return supabase_update("sakhi_users", match, {"relation_to_patient": relation})
+    return await async_supabase_update("sakhi_users", match, {"relation_to_patient": relation})
 
 
-def update_preferred_language(user_id: str, preferred_language: str):
+async def update_preferred_language(user_id: str, preferred_language: str):
     if not user_id:
         raise ValueError("user_id is required")
     if not preferred_language:
         raise ValueError("preferred_language is required")
     match = f"user_id=eq.{user_id}"
-    return supabase_update("sakhi_users", match, {"preferred_language": preferred_language})
+    return await async_supabase_update("sakhi_users", match, {"preferred_language": preferred_language})
 
 
-def get_user_profile(user_id: str):
+async def get_user_profile(user_id: str):
     """
     Fetch complete user profile.
     """
-    rows = supabase_select("sakhi_users", select="*", filters=f"user_id=eq.{user_id}")
+    rows = await async_supabase_select("sakhi_users", select="*", filters=f"user_id=eq.{user_id}")
 
     if not rows or not isinstance(rows, list):
         return None
@@ -88,7 +88,7 @@ def get_user_profile(user_id: str):
     return rows[0]
 
 
-def get_user_by_phone(phone_number: str):
+async def get_user_by_phone(phone_number: str):
     """
     Fetch user by phone_number (or phone).
     """
@@ -98,20 +98,20 @@ def get_user_by_phone(phone_number: str):
     if not norm:
         return None
     # try phone_number first
-    rows = supabase_select("sakhi_users", select="*", filters=f"phone_number=eq.{norm}")
+    rows = await async_supabase_select("sakhi_users", select="*", filters=f"phone_number=eq.{norm}")
     if rows and isinstance(rows, list) and rows:
         return rows[0]
     return None
 
 
-def resolve_user_id_by_phone(phone_number: str) -> str | None:
-    user = get_user_by_phone(phone_number)
+async def resolve_user_id_by_phone(phone_number: str) -> str | None:
+    user = await get_user_by_phone(phone_number)
     if user:
         return user.get("user_id")
     return None
 
 
-def create_partial_user(phone_number: str):
+async def create_partial_user(phone_number: str):
     """
     Create a minimal user record with just phone number to start onboarding.
     """
@@ -125,14 +125,14 @@ def create_partial_user(phone_number: str):
     }
     
     # insert
-    inserted = supabase_insert("sakhi_users", data)
+    inserted = await async_supabase_insert("sakhi_users", data)
     if isinstance(inserted, list) and inserted:
         return inserted[0]
     if isinstance(inserted, dict):
         return inserted
     return data
 
-def update_user_profile(user_id: str, updates: dict):
+async def update_user_profile(user_id: str, updates: dict):
     """
     Update specific fields in user profile.
     """
@@ -140,10 +140,10 @@ def update_user_profile(user_id: str, updates: dict):
         raise ValueError("user_id is required")
     
     match = f"user_id=eq.{user_id}"
-    return supabase_update("sakhi_users", match, updates)
+    return await async_supabase_update("sakhi_users", match, updates)
 
 
-def update_user_context(user_id: str, context: dict):
+async def update_user_context(user_id: str, context: dict):
     """
     Update the context JSON column for the user.
     MERGES the new context with the existing one by first fetching.
@@ -152,7 +152,7 @@ def update_user_context(user_id: str, context: dict):
         raise ValueError("user_id is required")
 
     # Fetch existing
-    profile = get_user_profile(user_id)
+    profile = await get_user_profile(user_id)
     if not profile:
         raise ValueError("User not found")
     
@@ -167,11 +167,11 @@ def update_user_context(user_id: str, context: dict):
     current_context.update(context)
     
     match = f"user_id=eq.{user_id}"
-    return supabase_update("sakhi_users", match, {"context": current_context})
+    return await async_supabase_update("sakhi_users", match, {"context": current_context})
 
 
 
-def login_user(email: str, password: str):
+async def login_user(email: str, password: str):
     """
     Authenticate user by email and password.
     Returns user profile if credentials are valid, None otherwise.
@@ -182,7 +182,7 @@ def login_user(email: str, password: str):
         raise ValueError("password is required")
     
     # Fetch user by email
-    rows = supabase_select("sakhi_users", select="*", filters=f"email=eq.{email}")
+    rows = await async_supabase_select("sakhi_users", select="*", filters=f"email=eq.{email}")
     
     if not rows or not isinstance(rows, list) or len(rows) == 0:
         return None
