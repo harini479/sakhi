@@ -2,7 +2,7 @@
 from datetime import datetime
 from typing import Dict, Any, Optional
 
-from supabase_client import supabase_insert, supabase_select, supabase_update
+from supabase_client import async_supabase_insert, async_supabase_select, async_supabase_update
 
 # Steps in the onboarding flow
 STEP_NAME = "ask_name"
@@ -12,10 +12,10 @@ STEP_GENDER = "ask_gender"
 STEP_PROBLEM = "ask_problem"
 STEP_COMPLETE = "complete"
 
-def _get_chat_state(user_id: str) -> dict:
+async def _get_chat_state(user_id: str) -> dict:
     """Retrieve the chat state from sakhi_chat_states table."""
     try:
-        rows = supabase_select("sakhi_chat_states", select="context", filters=f"user_id=eq.{user_id}")
+        rows = await async_supabase_select("sakhi_chat_states", select="context", filters=f"user_id=eq.{user_id}")
         if rows and isinstance(rows, list) and len(rows) > 0:
             val = rows[0].get("context")
             # Ensure we return a dict, even if DB has None/null
@@ -27,21 +27,21 @@ def _get_chat_state(user_id: str) -> dict:
         return {}
     return {}
 
-def _update_chat_state(user_id: str, context: dict):
+async def _update_chat_state(user_id: str, context: dict):
     """Update or insert the chat state in sakhi_chat_states table."""
     # Check if exists
-    rows = supabase_select("sakhi_chat_states", select="user_id", filters=f"user_id=eq.{user_id}")
+    rows = await async_supabase_select("sakhi_chat_states", select="user_id", filters=f"user_id=eq.{user_id}")
     if rows:
         match = f"user_id=eq.{user_id}"
         # We merge with existing context ideally, but here we can just overwrite or merge
         # For safety, let's fetch current, merge, and save
-        current = _get_chat_state(user_id)
+        current = await _get_chat_state(user_id)
         current.update(context)
-        return supabase_update("sakhi_chat_states", match, {"context": current})
+        return await async_supabase_update("sakhi_chat_states", match, {"context": current})
     else:
-        return supabase_insert("sakhi_chat_states", {"user_id": user_id, "context": context})
+        return await async_supabase_insert("sakhi_chat_states", {"user_id": user_id, "context": context})
 
-def handle_lead_flow(user_id: str, message: str, user_profile: Dict[str, Any]) -> Dict[str, Any]:
+async def handle_lead_flow(user_id: str, message: str, user_profile: Dict[str, Any]) -> Dict[str, Any]:
     """
     Handle the conversational flow for adding a new lead.
     Returns the response payload (reply, mode, etc.).
@@ -49,7 +49,7 @@ def handle_lead_flow(user_id: str, message: str, user_profile: Dict[str, Any]) -
     message = message.strip()
     
     # Use separate table for state
-    context = _get_chat_state(user_id)
+    context = await _get_chat_state(user_id)
     lead_state = context.get("lead_flow") or {}
     
     current_step = lead_state.get("step")
@@ -64,7 +64,7 @@ def handle_lead_flow(user_id: str, message: str, user_profile: Dict[str, Any]) -
                 "data": {}
             }
         }
-        _update_chat_state(user_id, new_state)
+        await _update_chat_state(user_id, new_state)
         return {
             "reply": "Hello! I'm here to help you register a new patient. Let's start with their name. What should we call them?",
             "mode": "lead_input"
@@ -111,11 +111,11 @@ def handle_lead_flow(user_id: str, message: str, user_profile: Dict[str, Any]) -
         
         # Save to DB
         try:
-            _save_lead_to_db(temp_data, user_id)
+            await _save_lead_to_db(temp_data, user_id)
             reply_text = "Thank you. I've noted everything down. We'll take good care of them."
             
             # Clear context
-            _update_chat_state(user_id, {"lead_flow": None})  # Remove flow state
+            await _update_chat_state(user_id, {"lead_flow": None})  # Remove flow state
             return {
                 "reply": reply_text,
                 "mode": "lead_complete"
@@ -128,7 +128,7 @@ def handle_lead_flow(user_id: str, message: str, user_profile: Dict[str, Any]) -
             }
             
     # Update State for intermediate steps
-    _update_chat_state(user_id, {
+    await _update_chat_state(user_id, {
         "lead_flow": {
             "step": next_step,
             "data": temp_data
@@ -141,7 +141,7 @@ def handle_lead_flow(user_id: str, message: str, user_profile: Dict[str, Any]) -
     }
 
 
-def _save_lead_to_db(data: Dict[str, str], added_by_user_id: str):
+async def _save_lead_to_db(data: Dict[str, str], added_by_user_id: str):
     # Using user provided schema columns
     # Table: sakhi_clinic_leads
     # Columns: name, phone, age, gender, problem, status, assigned_to_user_id
@@ -155,4 +155,4 @@ def _save_lead_to_db(data: Dict[str, str], added_by_user_id: str):
         "source": "Whatsapp-Sakhi",
         # "assigned_to_user_id": added_by_user_id, # Removed to avoid FK violation if user is not in sakhi_clinic_users
     }
-    return supabase_insert("sakhi_clinic_leads", payload)
+    return await async_supabase_insert("sakhi_clinic_leads", payload)

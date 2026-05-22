@@ -110,4 +110,37 @@ def clean_whatsapp_formatting(text: str) -> str:
     # 3. Convert ### Header to *Header*
     text = re.sub(r'#+\s*(.*?)\n', r'*\1*\n', text)
     
+
     return text
+
+
+# def extract_followup_questions(text: str) -> list[str]:
+#     """
+#     Extracts follow-up questions from the response text.
+#     Assumes " Follow ups :" marker.
+#     """
+#     import re
+#     
+#     # Locate the marker
+#     match = re.search(r'(?i)\n\s*follow\s*-?\s*ups\s*:', text)
+#     if not match:
+#         return []
+#     
+#     # Get content after marker
+#     content = text[match.end():].strip()
+#     if not content:
+#         return []
+#         
+#     # Split by lines and clean
+#     lines = content.split('\n')
+#     questions = []
+#     
+#     for line in lines:
+#         cleaned = line.strip()
+#         # Remove leading numbering/bullets (1. or - or *)
+#         cleaned = re.sub(r'^(\d+[\.\)]|\-|\*)\s*', '', cleaned)
+#         if cleaned and len(cleaned) > 3: # valid length check
+#             questions.append(cleaned)
+#             
+#     return questions[:3] # Limit to 3
+# 

@@ -11,9 +11,8 @@ Reward Criteria:
 """
 from enum import Enum
 from typing import Optional
-import asyncio
 
-from supabase_client import supabase_update, supabase_insert, supabase_select
+from supabase_client import async_supabase_update, async_supabase_insert, async_supabase_select
 
 
 class RewardType(Enum):
@@ -84,7 +83,7 @@ async def award_points(user_id: str, reward_type: RewardType) -> None:
         points = reward_type.value
         
         # Fetch current rewards
-        rows = supabase_select(
+        rows = await async_supabase_select(
             "sakhi_users",
             select="rewards",
             filters=f"user_id=eq.{user_id}"
@@ -98,7 +97,7 @@ async def award_points(user_id: str, reward_type: RewardType) -> None:
         
         # Update the rewards
         match = f"user_id=eq.{user_id}"
-        supabase_update("sakhi_users", match, {"rewards": new_total})
+        await async_supabase_update("sakhi_users", match, {"rewards": new_total})
         
         print(f"🏆 Awarded {points} points ({reward_type.name}) to user {user_id}. New total: {new_total}")
         
@@ -122,7 +121,7 @@ async def store_new_question(user_id: str, question: str, similarity: float) -> 
             "question": question,
             "similarity_score": similarity
         }
-        supabase_insert("sakhi_new_questions", payload)
+        await async_supabase_insert("sakhi_new_questions", payload)
         print(f"📝 Stored new question for KB expansion: '{question[:50]}...' (similarity: {similarity:.2f})")
         
     except Exception as e:
@@ -130,7 +129,7 @@ async def store_new_question(user_id: str, question: str, similarity: float) -> 
         print(f"⚠️ Failed to store new question: {e}")
 
 
-def get_user_rewards(user_id: str) -> int:
+async def get_user_rewards(user_id: str) -> int:
     """
     Fetch current reward total for user.
     
@@ -141,7 +140,7 @@ def get_user_rewards(user_id: str) -> int:
         Total reward points (0 if not found)
     """
     try:
-        rows = supabase_select(
+        rows = await async_supabase_select(
             "sakhi_users",
             select="rewards",
             filters=f"user_id=eq.{user_id}"

@@ -1,6 +1,8 @@
 # modules/conversation.py
 from datetime import datetime
 import uuid
+import json
+import logging
 
 from supabase_client import supabase_insert, supabase_select
 
@@ -14,44 +16,44 @@ def _save_message(user_id: str, message: str, lang: str, message_type: str, chat
 
     payload = {
         "user_id": user_id,
-        "message_text": masked_text,
+        "message_text": message,
         "message_type": message_type,
         "language": lang,
         "created_at": datetime.utcnow().isoformat(),
     }
     if chat_id:
         payload["chat_id"] = chat_id
-    return supabase_insert("sakhi_conversations_new", payload)
+    return await async_supabase_insert("sakhi_encrypted_chats_new", payload)
 
 
-def save_user_message(user_id: str, text: str, lang: str = "en"):
-    return _save_message(user_id, text, lang, "user")
+async def save_user_message(user_id: str, text: str, lang: str = "en"):
+    return await _save_message(user_id, text, lang, "user")
 
 
-def save_sakhi_message(user_id: str, text: str, lang: str = "en"):
+async def save_sakhi_message(user_id: str, text: str, lang: str = "en"):
     chat_id = str(uuid.uuid4())
-    return _save_message(user_id, text, lang, "sakhi", chat_id=chat_id)
+    return await _save_message(user_id, text, lang, "sakhi", chat_id=chat_id)
 
 
-def save_conversation(user_id: str, message: str, message_type: str, language: str):
-    return _save_message(user_id, message, language, message_type)
+async def save_conversation(user_id: str, message: str, message_type: str, language: str):
+    return await _save_message(user_id, message, language, message_type)
 
 
-def get_last_messages(user_id: str, limit: int = 5):
+async def get_last_messages(user_id: str, limit: int = 5):
     """
-    Fetch last N messages for a user ordered by created_at descending.
-    Returns list of {"role": "user"|"sakhi", "content": "..."}.
+    Fetch encrypted chats from MAIN DB, Decrypt, and return.
     """
-    rows = supabase_select(
-        "sakhi_conversations_new",
-        select="user_id,message_text,message_type,language,created_at",
+    rows = await async_supabase_select(
+        "sakhi_encrypted_chats_new",
+        select="user_id,message_content,nonce,role,language,created_at,chat_id",
         filters=f"user_id=eq.{user_id}",
-        limit=50,  # grab recent chunk, then trim
+        limit=50 # Grab more to sort
     )
 
     if not rows or not isinstance(rows, list):
         return []
 
+    # Sort logic
     sorted_rows = sorted(rows, key=lambda r: r.get("created_at", ""), reverse=True)
     recent = sorted_rows[:limit]
 
@@ -68,3 +70,4 @@ def get_last_messages(user_id: str, limit: int = 5):
         history.append({"role": role, "content": context_text})
 
     return history
+

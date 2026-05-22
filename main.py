@@ -1,8 +1,8 @@
 # main.py
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-
+import asyncio
 from modules.user_profile import (
     create_user,
     update_preferred_language,
@@ -23,7 +23,9 @@ from modules.response_builder import (
     is_mostly_english,
     force_rewrite_to_tinglish,
     force_rewrite_to_telugu,
+    # process_background_followups,
 )
+
 from modules.conversation import save_user_message, save_sakhi_message, get_last_messages
 from modules.user_answers import save_bulk_answers
 from modules.model_gateway import get_model_gateway, Route
@@ -118,9 +120,9 @@ async def expert_redirect(req: Dict[str, Any]):
 
 
 @app.post("/user/register")
-def register_user(req: RegisterRequest):
+async def register_user(req: RegisterRequest):
     try:
-        user_row = create_user(
+        user_row = await create_user(
             name=req.name,
             email=req.email,
             phone_number=req.phone_number,
@@ -138,7 +140,7 @@ def register_user(req: RegisterRequest):
 
 
 @app.post("/user/login")
-def login(req: LoginRequest):
+async def login(req: LoginRequest):
     """
     Authenticate user with email and password.
     """
@@ -146,7 +148,7 @@ def login(req: LoginRequest):
         raise HTTPException(status_code=400, detail="email and password are required")
     
     try:
-        user = login_user(req.email, req.password)
+        user = await login_user(req.email, req.password)
         
         if user is None:
             raise HTTPException(status_code=401, detail="Invalid email or password")
@@ -168,24 +170,205 @@ def login(req: LoginRequest):
 
 
 
+from openai import AsyncOpenAI
+import os
+
+import re
+
+def is_onboarding_input_invalid(message: str) -> bool:
+    """
+    Returns True if the message looks like a medical query, general question,
+    or follow-up query, and thus should NOT be accepted as name/gender/location.
+    """
+    cleaned = message.strip().lower()
+    if not cleaned:
+        return True
+        
+    # Check for question mark
+    if "?" in cleaned:
+        return True
+        
+    # Common question words, medical terms, and general queries as whole words
+    invalid_words = {
+        "what", "how", "why", "when", "who", "where", "which", "whose", "whom",
+        "explain", "describe", "ivf", "iui", "pregnancy", "pregnant", "fertility", "infertility",
+        "symptom", "symptoms", "treatment", "treatments", "doctor", "doctors", "hospital", "hospitals",
+        "clinic", "clinics", "cost", "costs", "price", "prices", "fee", "fees", "charge", "charges",
+        "medicine", "medicines", "pill", "pills", "drug", "drugs", "pain", "bleeding", "bleed",
+        "period", "periods", "cycle", "cycles", "ovulation", "sperm", "egg", "eggs", "embryo",
+        "uterus", "fallopian", "ovary", "ovaries", "ovarian", "hormone", "hormones", "thyroid",
+        "pcos", "pcod", "miscarriage", "miscarriages", "journey", "success", "rate", "rates",
+        "help", "info", "information", "details", "detail", "tell", "side", "effect", "effects"
+    }
+    
+    # Words that make a message a question ONLY if it starts with them
+    invalid_starters = {
+        "is", "are", "am", "does", "do", "did", "can", "could", "would", "should", "has", "have", "had", "will", "shall"
+    }
+    
+    # Split the message into words using regex to handle punctuation
+    words = re.findall(r"\b[a-z']+\b", cleaned)
+    if not words:
+        return True
+        
+    # Check first word
+    if words[0] in invalid_starters:
+        return True
+        
+    # Check all words
+    for word in words:
+        if word in invalid_words:
+            return True
+            
+    # Also check for common phrases like "tell me", "can i", "is it"
+    phrases = ["tell me", "can i", "is it", "how much", "how many", "what is", "explain me", "tell about"]
+    for phrase in phrases:
+        if phrase in cleaned:
+            return True
+            
+    return False
+
+openai_client = AsyncOpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+
+async def extract_name_from_onboarding(message: str) -> str | None:
+    if is_onboarding_input_invalid(message):
+        return None
+    cleaned = message.strip()
+    if not cleaned:
+        return None
+    try:
+        response = await openai_client.chat.completions.create(
+            model="gpt-4o-mini",
+            messages=[
+                {
+                    "role": "system",
+                    "content": (
+                        "You are an onboarding assistant. The user is registering their profile and was asked for their name.\n"
+                        "Read the user's message and extract their name.\n"
+                        "Rules:\n"
+                        "1. If the message is a general query, medical question, follow-up query, or contains question marks, return 'NONE'.\n"
+                        "2. If the user does not state a name or indicates they do not want to state it, return 'NONE'.\n"
+                        "3. The user may reply in English, Telugu, or Tinglish (e.g. 'naa peru Deepthi'). Extract the core name correctly.\n"
+                        "4. Otherwise, return only the extracted name as a single clean word (capitalized, e.g. 'Deepthi' or 'Harini'). Do not include any punctuation or other words."
+                    )
+                },
+                {"role": "user", "content": cleaned}
+            ],
+            temperature=0.1,
+            max_tokens=15,
+        )
+        result = response.choices[0].message.content.strip()
+        if result == "NONE" or not result or len(result.split()) > 2:
+            return None
+        return result
+    except Exception as e:
+        print(f"Error in extract_name_from_onboarding: {e}")
+        return cleaned if len(cleaned.split()) <= 2 else None
+
+async def extract_gender_from_onboarding(message: str) -> str | None:
+    if is_onboarding_input_invalid(message):
+        return None
+    cleaned = message.strip()
+    if not cleaned:
+        return None
+    try:
+        response = await openai_client.chat.completions.create(
+            model="gpt-4o-mini",
+            messages=[
+                {
+                    "role": "system",
+                    "content": (
+                        "You are an onboarding assistant. The user was asked for their gender.\n"
+                        "Read the user's message and determine if they specified their gender.\n"
+                        "Rules:\n"
+                        "1. If the message is a general question, follow-up query, or contains question marks, return 'NONE'.\n"
+                        "2. If they specify female (e.g. 'I am female', 'female', 'woman', 'f', 'nenu female'), return 'Female'.\n"
+                        "3. If they specify male (e.g. 'I am male', 'male', 'man', 'm'), return 'Male'.\n"
+                        "4. If they specify other, return 'Other'.\n"
+                        "5. Otherwise, return 'NONE'."
+                    )
+                },
+                {"role": "user", "content": cleaned}
+            ],
+            temperature=0.1,
+            max_tokens=10,
+        )
+        result = response.choices[0].message.content.strip()
+        if result in ["Female", "Male", "Other"]:
+            return result
+        return None
+    except Exception as e:
+        print(f"Error in extract_gender_from_onboarding: {e}")
+        # Only fallback to simple parsing if the message is very short (likely just a direct answer)
+        if len(cleaned.split()) <= 3:
+            lower = cleaned.lower()
+            if "female" in lower or lower == "f":
+                return "Female"
+            if "male" in lower or lower == "m":
+                return "Male"
+            if "other" in lower or lower == "o":
+                return "Other"
+        return None
+
+async def extract_location_from_onboarding(message: str) -> str | None:
+    if is_onboarding_input_invalid(message):
+        return None
+    cleaned = message.strip()
+    if not cleaned:
+        return None
+    try:
+        response = await openai_client.chat.completions.create(
+            model="gpt-4o-mini",
+            messages=[
+                {
+                    "role": "system",
+                    "content": (
+                        "You are an onboarding assistant. The user was asked for their location (City/Town).\n"
+                        "Read the user's message and extract their location.\n"
+                        "Rules:\n"
+                        "1. If the message is a general query, medical question, follow-up, or contains question marks, return 'NONE'.\n"
+                        "2. The user may reply in English, Telugu, or Tinglish (e.g. 'Vizag lo untanu', 'from Hyderabad'). Extract the core location correctly.\n"
+                        "3. Return the name of the city/town/location as a single clean word (capitalized, e.g. 'Vizag' or 'Hyderabad').\n"
+                        "4. If no clear location is specified, return 'NONE'."
+                    )
+                },
+                {"role": "user", "content": cleaned}
+            ],
+            temperature=0.1,
+            max_tokens=15,
+        )
+        result = response.choices[0].message.content.strip()
+        if result == "NONE" or not result or len(result.split()) > 2:
+            return None
+        return result
+    except Exception as e:
+        print(f"Error in extract_location_from_onboarding: {e}")
+        return cleaned if len(cleaned.split()) <= 2 else None
+
+
 @app.post("/sakhi/chat")
-async def sakhi_chat(req: ChatRequest):
+async def sakhi_chat(req: ChatRequest, background_tasks: BackgroundTasks):
     # 1. Resolve or Create User
     user = None
     if req.user_id:
-        user = get_user_profile(req.user_id)
+        user = await get_user_profile(req.user_id)
     elif req.phone_number:
-        user = get_user_by_phone(req.phone_number)
+        user = await get_user_by_phone(req.phone_number)
 
     # If new user (by phone), create them
     if not user:
         if req.phone_number:
             try:
-                user = create_partial_user(req.phone_number)
+                user = await create_partial_user(req.phone_number)
                 # Return Welcome Message
                 return {
                     "reply": "Welcome to Sakhi! I'm here to support you on your health journey. ❤️ \n Let's get started! What should I call you? (Please type just your name, e.g., Deepthi)",
-                    "mode": "onboarding"
+                    "mode": "onboarding",
+                    "intent": "The intent is to onboarding the user",
+                    "language": "en",
+                    "youtube_link": None,
+                    "infographic_url": None,
+                    "route": "onboarding"
                 }
             except Exception as e:
                 raise HTTPException(status_code=500, detail=f"Failed to register user: {e}")
@@ -207,67 +390,120 @@ async def sakhi_chat(req: ChatRequest):
     # STATE 1: WAITING FOR NAME (User sent Name)
     if not current_name:
         # Store REAL name in profile (Register Table)
-        update_user_profile(user_id, {"name": msg})
+        extracted_name = await extract_name_from_onboarding(msg)
+        if extracted_name:
+            await update_user_profile(user_id, {"name": extracted_name})
+            return {
+                "reply": f"Nice to meet you, {extracted_name}! Can you let me know your gender ? (Please reply with 'Male' or 'Female')",
+                "mode": "onboarding",
+                "intent": "The intent is to ask for gender",
+                "language": "en",
+                "youtube_link": None,
+                "infographic_url": None,
+                "route": "onboarding"
+            }
+        else:
         
         # Store MASKED name in conversation history (Con Table)
         sec_manager = get_security_manager()
         masked_msg = sec_manager.mask_name_direct(msg, user_id)
         save_user_message(user_id, masked_msg, req.language)
         
-        return {
-            "reply": f"Nice to meet you, {msg}! Can you let me know your gender ? (Please reply with 'Male' or 'Female')",
-            "mode": "onboarding"
-        }
+            return {
+                "reply": "Welcome! Before we start, what should I call you? (Please type just your name, e.g., Deepthi)",
+                "mode": "onboarding",
+                "intent": "The intent is to ask for name again",
+                "language": "en",
+                "youtube_link": None,
+                "infographic_url": None,
+                "route": "onboarding"
+            }
 
     # STATE 2: WAITING FOR GENDER (User sent Gender)
     elif not current_gender:
-        update_user_profile(user_id, {"gender": msg})
-        return {
-            "reply": "Got it. And finally, what's your location (City/Town)? (e.g., Vizag)",
-            "mode": "onboarding"
-        }
+        gender_val = await extract_gender_from_onboarding(msg)
+        if gender_val:
+            await update_user_profile(user_id, {"gender": gender_val})
+            return {
+                "reply": "Got it. And finally, what's your location (City/Town)? (e.g., Vizag)",
+                "mode": "onboarding",
+                "intent": "The intent is to ask for location",
+                "language": "en",
+                "youtube_link": None,
+                "infographic_url": None,
+                "route": "onboarding"
+            }
+        else:
+            return {
+                "reply": f"Can you let me know your gender, {current_name}? (Please reply with 'Male' or 'Female')",
+                "mode": "onboarding",
+                "intent": "The intent is to ask for gender again",
+                "language": "en",
+                "youtube_link": None,
+                "infographic_url": None,
+                "route": "onboarding"
+            }
 
     # STATE 3: WAITING FOR LOCATION (User sent Location)
     elif not current_location:
-        # Update both keys to be safe
-        update_user_profile(user_id, {"location": msg}) 
-        
-        long_intro = (
-            "Thank you! Your profile is all set.\n"
-            "Welcome to JanmaSethu. I know that the journey to parenthood is filled with ups and downs, endless questions, and moments where you just need someone to listen.\n\n"
-            "That is why I am here.\n\n"
-            "I am Sakhi, and I want you to think of me not just as a tool, but as your trusted companion. I am your judgment-free friend, here to hold your hand through it all—from pre-parenthood to pregnancy and beyond.\n\n"
-            "How can I help you today?\n\n"
-            "💛 I am a Safe Space: Pour your heart out, ask me the \"silly\" questions, or just vent. I am here to listen without judgment.\n\n"
-            "👩‍⚕️ I offer Doctor-Approved Trust: While I speak to you like a friend, my wisdom comes from validated medical professionals, so you can trust the guidance I give.\n\n"
-            "🧠 I bring Visual Clarity: Confused by medical terms? I use simple infographics to make complex topics clear and easy to understand.\n\n"
-            "My goal is to restore your faith and give you strength when you need it most. I am ready to listen whenever you are ready to talk.\n\n"
-        )
-        
-        return {
-            "reply": long_intro,
-            "mode": "onboarding_complete",
-            "image": "Sakhi_intro.png"
-        }
+        extracted_location = await extract_location_from_onboarding(msg)
+        if extracted_location:
+            # Update both keys to be safe
+            await update_user_profile(user_id, {"location": extracted_location}) 
+            
+            long_intro = (
+                "Thank you! Your profile is all set.\n"
+                "Welcome to JanmaSethu. I know that the journey to parenthood is filled with ups and downs, endless questions, and moments where you just need someone to listen.\n\n"
+                "That is why I am here.\n\n"
+                "I am Sakhi, and I want you to think of me not just as a tool, but as your trusted companion. I am your judgment-free friend, here to hold your hand through it all—from pre-parenthood to pregnancy and beyond.\n\n"
+                "How can I help you today?\n\n"
+                "💛 I am a Safe Space: Pour your heart out, ask me the \"silly\" questions, or just vent. I am here to listen without judgment.\n\n"
+                "👩‍⚕️ I offer Doctor-Approved Trust: While I speak to you like a friend, my wisdom comes from validated medical professionals, so you can trust the guidance I give.\n\n"
+                "🧠 I bring Visual Clarity: Confused by medical terms? I use simple infographics to make complex topics clear and easy to understand.\n\n"
+                "My goal is to restore your faith and give you strength when you need it most. I am ready to listen whenever you are ready to talk.\n\n"
+            )
+            
+            return {
+                "reply": long_intro,
+                "mode": "onboarding_complete",
+                "image": "Sakhi_intro.png",
+                "intent": "The intent is to complete the onboarding",
+                "language": "en",
+                "youtube_link": None,
+                "infographic_url": None,
+                "route": "onboarding"
+            }
+        else:
+            return {
+                "reply": f"Got it, {current_name}. And what's your location (City/Town)? (e.g., Vizag)",
+                "mode": "onboarding",
+                "intent": "The intent is to ask for location again",
+                "language": "en",
+                "youtube_link": None,
+                "infographic_url": None,
+                "route": "onboarding"
+            }
+
 
     # 2.0 Check /rewards command
     if msg.lower() == "/rewards":
-        total = get_user_rewards(user_id)
+        total = await get_user_rewards(user_id)
         return {
             "reply": f"🏆 You have earned {total} reward points! Keep asking questions to earn more.",
-            "mode": "rewards"
+            "mode": "rewards",
+            "intent": "The intent is to show rewards"
         }
 
     # 2.1 Check Lead Feature Flow (/newlead or in-progress)
     try:
         # Check separate state table, do NOT rely on user['context']
-        chat_state = _get_chat_state(user_id)
+        chat_state = await _get_chat_state(user_id)
         if chat_state is None:
              chat_state = {}
         
         # Check if user triggered new lead OR is currently in a lead flow step
         if msg.lower() == "/newlead" or (chat_state.get("lead_flow") and chat_state["lead_flow"].get("step")):
-             return handle_lead_flow(user_id, msg, user)
+             return await handle_lead_flow(user_id, msg, user)
     except Exception as e:
         print(f"❌ ERROR in Lead Flow: {e}")
         # Improve error visibility - likely DB schema missing
@@ -283,8 +519,8 @@ async def sakhi_chat(req: ChatRequest):
     if redirect_response:
         # Politely redirect to fertility/pregnancy topics
         try:
-            save_user_message(user_id, req.message, req.language)
-            save_sakhi_message(user_id, redirect_response, req.language)
+            await save_user_message(user_id, req.message, req.language)
+            await save_sakhi_message(user_id, redirect_response, req.language)
         except:
             pass
         return {
@@ -295,24 +531,45 @@ async def sakhi_chat(req: ChatRequest):
         }
     
     try:
-        save_user_message(user_id, req.message, req.language)
+        await save_user_message(user_id, req.message, req.language)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to save user message: {e}")
 
     # STEP 0: Decide routing using Model Gateway
     # NOTE: Router works best with English. Translate first for routing check?
     from modules.translation_service import translate_query 
+    # STEP 0: Parallelize Translation and Classification
+    # To reduce latency, we run these independent tasks concurrently.
+    
+    # 1. Start Translation (Independent)
     # Translate for internal logic only (routing + search)
-    english_intent_query = translate_query(req.message, target_lang="en")
+    translation_task = asyncio.create_task(translate_query(req.message, target_lang="en"))
+    
+    # 2. Start Classification (Independent)
+    classification_task = asyncio.create_task(classify_message(req.message))
+
+    # 3. Start Intent Label Generation (Independent)
+    # Just initiate it here, we will gather it later
+    # Use detected lang if available, else default to 'en' first, but we don't have it yet.
+    # So we can pass 'en' or wait.
+    # BETTER: Wait for classification/translation first? 
+    # Actually, let's run it parallel with just the raw message. SLM can handle language.
+    # We'll pass the requested language if user explicitly sent one, or just 'en' for now.
+    intent_task = asyncio.create_task(slm_client.generate_intent_label(req.message, language=req.language))
+
+    # Wait for all to complete
+    try:
+        english_intent_query, classification, intent_label = await asyncio.gather(
+            translation_task, 
+            classification_task, 
+            intent_task
+        )
+    except Exception as e:
+         # If classification fails, we might still have translation, but better to fail safe
+         raise HTTPException(status_code=500, detail=f"Failed during initial processing: {e}")
     
     # Pass English query to router for better accuracy on non-English inputs
-    route = model_gateway.decide_route(english_intent_query)
-
-    # Step 1: classify message
-    try:
-        classification = classify_message(req.message)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to classify message: {e}")
+    route = await model_gateway.decide_route(english_intent_query)
     # STEP: Decide FINAL response language (single source of truth)
     detected_lang = classification.get("language", "en").lower()
     signal = classification.get("signal", "NO")
@@ -328,7 +585,7 @@ async def sakhi_chat(req: ChatRequest):
     # Fetch user name for personalization
     user_name = None
     try:
-        profile = get_user_profile(user_id)
+        profile = await get_user_profile(user_id)
         if profile:
             real_name = profile.get("name")
             if real_name and real_name.strip():
@@ -344,7 +601,7 @@ async def sakhi_chat(req: ChatRequest):
     print(f"DEBUG: Final user_name passed to LLM: '{user_name}'")
 
     # Conversation history for both modes
-    history = get_last_messages(user_id, limit=5)
+    history = await get_last_messages(user_id, limit=5)
 
     # ===== ROUTE 1: SLM_DIRECT (Small talk, no RAG) =====
     if route == Route.SLM_DIRECT:
@@ -353,6 +610,7 @@ async def sakhi_chat(req: ChatRequest):
                 message=req.message,
                 language=target_lang,
                 user_name=user_name,
+                history=history,
             )
             
             # UNMASK PII IN RESPONSE (Restore "Hi Deepthi")
@@ -363,12 +621,12 @@ async def sakhi_chat(req: ChatRequest):
             if target_lang.lower() == "tinglish":
                  if contains_telugu_unicode(final_ans) or is_mostly_english(final_ans):
                      print("⚠️ SLM Validation Failure. Forcing Rewrite.")
-                     final_ans = force_rewrite_to_tinglish(final_ans, user_name=user_name)
+                     final_ans = await force_rewrite_to_tinglish(final_ans, user_name=user_name)
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"Failed to generate SLM chat response: {e}")
         
         try:
-            save_sakhi_message(user_id, final_ans, target_lang)
+            await save_sakhi_message(user_id, final_ans, target_lang)
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"Failed to save Sakhi message: {e}")
         
@@ -389,7 +647,11 @@ async def sakhi_chat(req: ChatRequest):
             "reply": final_ans,
             "mode": "general",
             "language": target_lang,
-            "route": "slm_direct"
+            "reply": final_ans,
+            "mode": "general",
+            "language": target_lang,
+            "route": "slm_direct",
+            "intent": intent_label
         }
     
     # ===== ROUTE 2: SLM_RAG (Simple medical, RAG + SLM) =====
@@ -399,7 +661,7 @@ async def sakhi_chat(req: ChatRequest):
             # We pass the translated english query to the search function
             # Use english_intent_query for RAG search as it yields better semantic matches
             search_query = english_intent_query if english_intent_query else req.message
-            kb_results, best_score = hybrid_search_query(search_query) 
+            kb_results, best_score = await hybrid_search_query(search_query) 
             context_text = format_hybrid_context(kb_results, best_score)
             
             # 0.85 Hard Gate check
@@ -421,6 +683,7 @@ async def sakhi_chat(req: ChatRequest):
                 message=req.message, # Keep original message for personality/tone matching
                 language=effective_lang,
                 user_name=user_name,
+                history=history,
             )
             
             # UNMASK PII IN RESPONSE (Restore "Hi Deepthi")
@@ -432,15 +695,15 @@ async def sakhi_chat(req: ChatRequest):
                  print(f"ℹ️  Tinglish requested. Converting English SLM response to Tinglish...")
                  # Note: force_rewrite_to_tinglish might need unmasked name to address user correctly?
                  # Actually, unmasking first is better so GPT sees "Deepthi" and can transliterate/place it correctly.
-                 final_ans = force_rewrite_to_tinglish(final_ans, user_name=real_name) # Pass REAL NAME for rewrite context
+                 final_ans = await force_rewrite_to_tinglish(final_ans, user_name=real_name) # Pass REAL NAME for rewrite context
             elif target_lang == "Telugu":
                  print(f"ℹ️  Telugu requested. Converting English SLM response to Telugu...")
-                 final_ans = force_rewrite_to_telugu(final_ans, user_name=real_name) # Pass REAL NAME for rewrite context
+                 final_ans = await force_rewrite_to_telugu(final_ans, user_name=real_name) # Pass REAL NAME for rewrite context
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"Failed to generate SLM RAG response: {e}")
         
         try:
-            save_sakhi_message(user_id, final_ans, target_lang)
+            await save_sakhi_message(user_id, final_ans, target_lang)
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"Failed to save Sakhi message: {e}")
         
@@ -472,7 +735,9 @@ async def sakhi_chat(req: ChatRequest):
             "language": target_lang,
             "youtube_link": youtube_link,
             "infographic_url": infographic_url,
-            "route": "slm_rag"
+            "infographic_url": infographic_url,
+            "route": "slm_rag",
+            "intent": intent_label
         }
         
         # Light cleanup of output
@@ -500,6 +765,20 @@ async def sakhi_chat(req: ChatRequest):
             print(f"Response Payload: {response_payload}")
         except UnicodeEncodeError:
             print(f"Response Payload sent (contains special characters)")
+            
+        # # BACKGROUND TASK: Generate answers for follow-ups
+        # from modules.text_utils import extract_followup_questions
+        # follow_ups = extract_followup_questions(final_ans)
+        # if follow_ups:
+        #     background_tasks.add_task(
+        #         process_background_followups,
+        #         follow_up_questions=follow_ups,
+        #         user_id=user_id,
+        #         user_name=user_name,
+        #         target_lang=target_lang,
+        #         history=history
+        #     )
+            
         return response_payload
 
     # ===== ROUTE 3: OPENAI_RAG (Complex medical, ambiguous, or default queries) =====
@@ -509,7 +788,7 @@ async def sakhi_chat(req: ChatRequest):
     # ===== ROUTE 3: OPENAI_RAG (Complex medical or default, RAG + GPT-4) =====
     # Medical mode: RAG
     try:
-        final_ans, _kb = generate_medical_response(
+        final_ans, _kb = await generate_medical_response(
             prompt=req.message,
             target_lang=target_lang,
             history=history,
@@ -524,7 +803,7 @@ async def sakhi_chat(req: ChatRequest):
         raise HTTPException(status_code=500, detail=f"Failed to generate medical response: {e}")
 
     try:
-        save_sakhi_message(user_id, final_ans, target_lang)
+        await save_sakhi_message(user_id, final_ans, target_lang)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to save Sakhi message: {e}")
 
@@ -554,7 +833,9 @@ async def sakhi_chat(req: ChatRequest):
         "language": target_lang,
         "youtube_link": youtube_link,
         "infographic_url": infographic_url,
-        "route": "openai_rag"
+        "infographic_url": infographic_url,
+        "route": "openai_rag",
+        "intent": intent_label
     }
     
     # Light cleanup of output
@@ -568,11 +849,25 @@ async def sakhi_chat(req: ChatRequest):
         print(f"Response Payload: {response_payload}")
     except UnicodeEncodeError:
         print(f"Response Payload sent (contains special characters)")
+        
+    # # BACKGROUND TASK: Generate answers for follow-ups
+    # from modules.text_utils import extract_followup_questions
+    # follow_ups = extract_followup_questions(final_ans)
+    # if follow_ups:
+    #     background_tasks.add_task(
+    #         process_background_followups,
+    #         follow_up_questions=follow_ups,
+    #         user_id=user_id,
+    #         user_name=user_name,
+    #         target_lang=target_lang,
+    #         history=history
+    #     )
+        
     return response_payload
 
 
 @app.post("/user/answers")
-def save_user_answers(req: UserAnswersRequest):
+async def save_user_answers(req: UserAnswersRequest):
     if not req.user_id:
         raise HTTPException(status_code=400, detail="user_id is required")
     if not req.answers:
@@ -585,7 +880,7 @@ def save_user_answers(req: UserAnswersRequest):
             raise HTTPException(status_code=400, detail="selected_options must be non-empty for each answer")
 
     try:
-        saved_count, _ = save_bulk_answers(
+        saved_count, _ = await save_bulk_answers(
             user_id=req.user_id,
             answers=[a.dict() for a in req.answers],
         )
@@ -598,12 +893,12 @@ def save_user_answers(req: UserAnswersRequest):
 
 
 @app.post("/user/relation")
-def set_user_relation(req: UpdateRelationRequest):
+async def set_user_relation(req: UpdateRelationRequest):
     if not req.user_id or not req.relation:
         raise HTTPException(status_code=400, detail="user_id and relation are required")
 
     try:
-        update_relation(req.user_id, req.relation)
+        await update_relation(req.user_id, req.relation)
     except ValueError as ve:
         raise HTTPException(status_code=400, detail=str(ve))
     except Exception as e:
@@ -613,12 +908,12 @@ def set_user_relation(req: UpdateRelationRequest):
 
 
 @app.post("/user/preferred-language")
-def set_user_preferred_language(req: UpdatePreferredLanguageRequest):
+async def set_user_preferred_language(req: UpdatePreferredLanguageRequest):
     if not req.user_id or not req.preferred_language:
         raise HTTPException(status_code=400, detail="user_id and preferred_language are required")
 
     try:
-        update_preferred_language(req.user_id, req.preferred_language)
+        await update_preferred_language(req.user_id, req.preferred_language)
     except ValueError as ve:
         raise HTTPException(status_code=400, detail=str(ve))
     except Exception as e:

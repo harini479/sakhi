@@ -26,10 +26,10 @@ def test_lead_flow():
     # Actually, if we mock, we aren't testing the integration completely, but we test the logic.
     # Given the constraint that we can't run the SQL, mocking is the way to verify logic.
     
-    with patch("modules.user_profile.supabase_insert") as mock_insert, \
-         patch("modules.user_profile.supabase_select") as mock_select, \
-         patch("modules.user_profile.supabase_update") as mock_update, \
-         patch("modules.lead_manager.supabase_insert") as mock_lead_insert:
+    with patch("modules.user_profile.async_supabase_insert") as mock_insert, \
+         patch("modules.user_profile.async_supabase_select") as mock_select, \
+         patch("modules.user_profile.async_supabase_update") as mock_update, \
+         patch("modules.lead_manager.async_supabase_insert") as mock_lead_insert:
 
         # Mock Register Response
         user_id = str(uuid.uuid4())
