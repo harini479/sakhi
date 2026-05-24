@@ -1,8 +1,8 @@
 import math
 import logging
 from typing import List, Dict, Any, Tuple, Optional
-from supabase_client import supabase_rpc
-from rag import generate_embedding
+from supabase_client import async_supabase_rpc
+from rag import async_generate_embedding
 
 logger = logging.getLogger(__name__)
 
@@ -29,7 +29,7 @@ def log_sigmoid_normalization(rank: float, k: float = 1.0, x0: float = 2.0) -> f
     
     return normalized
 
-def hybrid_search_query(
+async def hybrid_search_query(
     user_question: str, 
     match_count: int = 5,
     match_threshold: float = 0.3
@@ -46,13 +46,13 @@ def hybrid_search_query(
     logger.info(f"Executing Hybrid RAG for: {user_question}")
     
     # 1. Generate Embedding for Lane A
-    query_vector = generate_embedding(user_question)
+    query_vector = await async_generate_embedding(user_question)
     
     # 2. Lane A: Semantic Search
     vector_results = []
     try:
         # Using Sakhi-prefixed RPC match_sakhi_knowledge_nodes_vector
-        vector_results = supabase_rpc("match_sakhi_knowledge_nodes_vector", {
+        vector_results = await async_supabase_rpc("match_sakhi_knowledge_nodes_vector", {
             "query_embedding": query_vector,
             "match_threshold": match_threshold,
             "match_count": match_count
@@ -64,14 +64,24 @@ def hybrid_search_query(
     keyword_results = []
     try:
         # Using Sakhi-prefixed RPC match_sakhi_knowledge_nodes_keyword
-        keyword_results = supabase_rpc("match_sakhi_knowledge_nodes_keyword", {
+        keyword_results = await async_supabase_rpc("match_sakhi_knowledge_nodes_keyword", {
             "query_text": user_question,
             "match_count": match_count
         }) or []
     except Exception as e:
         logger.error(f"Lane B (Keyword) failed: {e}")
 
-    # 4. Weighted Fusion Gate
+    # 4. Lane C: FAQ Search (for YouTube videos and infographics)
+    faq_results = []
+    try:
+        faq_results = await async_supabase_rpc("match_faq", {
+            "query_embedding": query_vector,
+            "match_count": match_count
+        }) or []
+    except Exception as e:
+        logger.error(f"Lane C (FAQ) failed: {e}")
+
+    # 5. Weighted Fusion Gate
     fused_results = {}
     
     # Process Vector Results
@@ -89,17 +99,17 @@ def hybrid_search_query(
     for res in keyword_results:
         node_id = res['node_id']
         rank = res.get('rank', 0.0)
-        norm_keyword = log_sigmoid_normalization(rank)
+        node_keyword = log_sigmoid_normalization(rank)
         
         if node_id in fused_results:
-            fused_results[node_id]["keyword_score"] = norm_keyword
-            fused_results[node_id]["final_score"] += 0.3 * norm_keyword
+            fused_results[node_id]["keyword_score"] = node_keyword
+            fused_results[node_id]["final_score"] += 0.3 * node_keyword
         else:
             fused_results[node_id] = {
                 "node_data": res,
                 "vector_score": 0.0,
-                "keyword_score": norm_keyword,
-                "final_score": 0.3 * norm_keyword
+                "keyword_score": node_keyword,
+                "final_score": 0.3 * node_keyword
             }
 
     # Sort and filter by Hard Gate
@@ -109,7 +119,7 @@ def hybrid_search_query(
         reverse=True
     )
     
-    # 5. Result Consolidation
+    # 6. Result Consolidation
     final_results = []
     best_score = 0.0
     if sorted_nodes:
@@ -122,7 +132,22 @@ def hybrid_search_query(
             node = match["node_data"]
             # We add the score for potential ranking/transparency downstream
             node["_fusion_score"] = match["final_score"]
+            node["source_type"] = "DOCUMENT"
             final_results.append(node)
+
+    # Merge FAQ results to ensure we have access to YouTube links and infographics
+    if faq_results:
+        faq_best_sim = max((item.get("similarity", 0.0) for item in faq_results), default=0.0)
+        best_score = max(best_score, faq_best_sim)
+        
+        for item in faq_results:
+            # Map FAQ keys to hybrid format compatibility
+            item["source_type"] = "FAQ"
+            item["node_level"] = "FAQ"
+            item["title"] = item.get("question", "FAQ")
+            item["content"] = item.get("answer") or ""
+            item["_fusion_score"] = item.get("similarity", 0.0)
+            final_results.append(item)
 
     return final_results, best_score
 

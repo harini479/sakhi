@@ -4,26 +4,26 @@ import uuid
 import json
 import logging
 
-from supabase_client import supabase_insert, supabase_select
+from supabase_client import async_supabase_insert, async_supabase_select
 
 
 from modules.security import get_security_manager
 
-def _save_message(user_id: str, message: str, lang: str, message_type: str, chat_id: str | None = None):
+async def _save_message(user_id: str, message: str, lang: str, message_type: str, chat_id: str | None = None):
     # Security: Apply Hybrid Masking
     sec_manager = get_security_manager()
     masked_text = sec_manager.mask_hybrid(message, user_id)
 
     payload = {
         "user_id": user_id,
-        "message_text": message,
+        "message_text": masked_text,
         "message_type": message_type,
         "language": lang,
         "created_at": datetime.utcnow().isoformat(),
     }
     if chat_id:
         payload["chat_id"] = chat_id
-    return await async_supabase_insert("sakhi_encrypted_chats_new", payload)
+    return await async_supabase_insert("sakhi_conversations_new", payload)
 
 
 async def save_user_message(user_id: str, text: str, lang: str = "en"):
@@ -41,11 +41,12 @@ async def save_conversation(user_id: str, message: str, message_type: str, langu
 
 async def get_last_messages(user_id: str, limit: int = 5):
     """
-    Fetch encrypted chats from MAIN DB, Decrypt, and return.
+    Fetch last N messages for a user ordered by created_at descending.
+    Returns list of {"role": "user"|"sakhi", "content": "..."}.
     """
     rows = await async_supabase_select(
-        "sakhi_encrypted_chats_new",
-        select="user_id,message_content,nonce,role,language,created_at,chat_id",
+        "sakhi_conversations_new",
+        select="user_id,message_text,message_type,language,created_at,chat_id",
         filters=f"user_id=eq.{user_id}",
         limit=50 # Grab more to sort
     )
@@ -62,7 +63,7 @@ async def get_last_messages(user_id: str, limit: int = 5):
     history = []
     for r in reversed(recent):  # oldest to newest
         role = "user" if r.get("message_type") == "user" else "sakhi"
-        masked_text = r.get("message_text", "")
+        masked_text = r.get("message_text", "") or ""
         
         # Security: Unmask ONLY Medical terms for LLM Context
         context_text = sec_manager.unmask_medical_only(masked_text)
@@ -70,4 +71,3 @@ async def get_last_messages(user_id: str, limit: int = 5):
         history.append({"role": role, "content": context_text})
 
     return history
-

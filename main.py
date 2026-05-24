@@ -1,4 +1,5 @@
 # main.py
+from typing import Dict, Any
 from fastapi import FastAPI, HTTPException, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -13,6 +14,8 @@ from modules.user_profile import (
     get_user_by_phone,
     create_partial_user,
     update_user_profile,
+    update_user_context,
+    get_user_context,
     login_user,
 )
 from modules.response_builder import (
@@ -23,7 +26,7 @@ from modules.response_builder import (
     is_mostly_english,
     force_rewrite_to_tinglish,
     force_rewrite_to_telugu,
-    # process_background_followups,
+    process_background_followups,
 )
 
 from modules.conversation import save_user_message, save_sakhi_message, get_last_messages
@@ -346,6 +349,336 @@ async def extract_location_from_onboarding(message: str) -> str | None:
         return cleaned if len(cleaned.split()) <= 2 else None
 
 
+async def process_normal_chat_flow(
+    user_id: str,
+    message: str,
+    language: str,
+    user: dict,
+    background_tasks: BackgroundTasks
+) -> dict:
+    # ===== GUARDRAILS: Detect Intent & Handle Out-of-Scope =====
+    # Check if user is asking about off-topic things (sports, movies, etc.)
+    redirect_response = guardrails.get_redirect_for_out_of_scope(message)
+    if redirect_response:
+        # Politely redirect to fertility/pregnancy topics
+        try:
+            await save_user_message(user_id, message, language)
+            await save_sakhi_message(user_id, redirect_response, language)
+        except:
+            pass
+        return {
+            "reply": redirect_response,
+            "mode": "general",
+            "language": language,
+            "intent": "out_of_scope"
+        }
+    
+    try:
+        await save_user_message(user_id, message, language)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to save user message: {e}")
+
+    # STEP 0: Decide routing using Model Gateway
+    from modules.translation_service import translate_query 
+    # STEP 0: Parallelize Translation and Classification
+    # To reduce latency, we run these independent tasks concurrently.
+    
+    # 1. Start Translation (Independent)
+    # Translate for internal logic only (routing + search)
+    translation_task = asyncio.create_task(translate_query(message, target_lang="en"))
+    
+    # 2. Start Classification (Independent)
+    classification_task = asyncio.create_task(classify_message(message))
+ 
+    # 3. Start Intent Label Generation (Independent)
+    intent_task = asyncio.create_task(slm_client.generate_intent_label(message, language=language))
+
+    # Wait for all to complete
+    try:
+        english_intent_query, classification, intent_label = await asyncio.gather(
+            translation_task, 
+            classification_task, 
+            intent_task
+        )
+    except Exception as e:
+         # If classification fails, we might still have translation, but better to fail safe
+         raise HTTPException(status_code=500, detail=f"Failed during initial processing: {e}")
+    
+    # Pass English query to router for better accuracy on non-English inputs
+    route = await model_gateway.decide_route(english_intent_query)
+    # STEP: Decide FINAL response language (single source of truth)
+    detected_lang = classification.get("language", "en").lower()
+    signal = classification.get("signal", "NO")
+
+    if detected_lang == "tinglish":
+        target_lang = "Tinglish"   # respond in Tinglish
+    elif detected_lang in ["telugu", "te"]:
+        target_lang = "Telugu"
+    else:
+        target_lang = "English"
+
+
+    # Fetch user name for personalization
+    user_name = None
+    real_name = user.get("name")
+    if real_name and real_name.strip():
+        # TRANSFORM TO TOKEN FOR LLM
+        sec_manager = get_security_manager()
+        user_name = sec_manager.mask_name_direct(real_name, user_id)
+
+    print(f"DEBUG: Final user_name passed to LLM: '{user_name}'")
+
+    # Conversation history for both modes
+    history = await get_last_messages(user_id, limit=5)
+
+    # ===== ROUTE 1: SLM_DIRECT (Small talk, no RAG) =====
+    if route == Route.SLM_DIRECT:
+        try:
+            final_ans = await slm_client.generate_chat(
+                message=message,
+                language=target_lang,
+                user_name=user_name,
+                history=history,
+            )
+            
+            # UNMASK PII IN RESPONSE (Restore "Hi Deepthi")
+            sec_manager = get_security_manager()
+            final_ans = sec_manager.unmask_pii(final_ans, user_id)
+
+            # HARD ENFORCEMENT: Tinglish check for SLM
+            if target_lang.lower() == "tinglish":
+                 if contains_telugu_unicode(final_ans) or is_mostly_english(final_ans):
+                     print("⚠️ SLM Validation Failure. Forcing Rewrite.")
+                     final_ans = await force_rewrite_to_tinglish(final_ans, user_name=user_name)
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"Failed to generate SLM chat response: {e}")
+        
+        try:
+            await save_sakhi_message(user_id, final_ans, target_lang)
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"Failed to save Sakhi message: {e}")
+        
+        # Light cleanup of output
+        final_ans = guardrails.clean_output(final_ans)
+        
+        # STRIP FOLLOW-UP QUESTIONS for small talk (SLM_DIRECT should not have follow-ups)
+        import re
+        final_ans = re.sub(r'(?i)\n\s*follow\s*-?\s*ups?\s*:.*$', '', final_ans, flags=re.DOTALL).strip()
+        
+        # NUCLEAR CLEANUP for specific banned words
+        final_ans = re.sub(r'(?i)\b(aam|aayi)\b[,.]*', '', final_ans).strip()
+
+        # Award points asynchronously (CONVERSATIONAL = 1 pt)
+        asyncio.create_task(award_points(user_id, RewardType.CONVERSATIONAL))
+
+        return {
+            "reply": final_ans,
+            "mode": "general",
+            "language": target_lang,
+            "route": "slm_direct",
+            "intent": intent_label
+        }
+    
+    # ===== ROUTE 2: SLM_RAG (Simple medical, RAG + SLM) =====
+    elif route == Route.SLM_RAG:
+        # Perform RAG search using TRANSLATED QUERY for better recall
+        try:
+            # We pass the translated english query to the search function
+            # Use english_intent_query for RAG search as it yields better semantic matches
+            search_query = english_intent_query if english_intent_query else message
+            kb_results, best_score = await hybrid_search_query(search_query) 
+            context_text = format_hybrid_context(kb_results, best_score)
+            
+            # 0.85 Hard Gate check
+            if best_score < INTEGRITY_THRESHOLD:
+                try:
+                    print(f"⚠️ INTEGRITY GATE TRIPPED: Score {best_score:.2f} < {INTEGRITY_THRESHOLD}")
+                except UnicodeEncodeError:
+                    print(f"INTEGRITY GATE TRIPPED: Score {best_score:.2f} < {INTEGRITY_THRESHOLD}")
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"Failed to perform RAG search: {e}")
+        
+        # Generate response using SLM with context
+        try:
+            effective_lang = "English" if target_lang in ["Tinglish", "Telugu"] else target_lang
+
+            final_ans = await slm_client.generate_rag_response(
+                context=context_text,
+                message=message, # Keep original message for personality/tone matching
+                language=effective_lang,
+                user_name=user_name,
+                history=history,
+            )
+            
+            # UNMASK PII IN RESPONSE (Restore "Hi Deepthi")
+            sec_manager = get_security_manager()
+            final_ans = sec_manager.unmask_pii(final_ans, user_id)
+
+            # FORCE REWRITE
+            if target_lang == "Tinglish":
+                 print(f"ℹ️  Tinglish requested. Converting English SLM response to Tinglish...")
+                 final_ans = await force_rewrite_to_tinglish(final_ans, user_name=real_name)
+            elif target_lang == "Telugu":
+                 print(f"ℹ️  Telugu requested. Converting English SLM response to Telugu...")
+                 final_ans = await force_rewrite_to_telugu(final_ans, user_name=real_name)
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"Failed to generate SLM RAG response: {e}")
+        
+        try:
+            await save_sakhi_message(user_id, final_ans, target_lang)
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"Failed to save Sakhi message: {e}")
+        
+        # Extract metadata from KB results
+        infographic_url = None
+        youtube_link = None
+        if kb_results:
+            for item in kb_results:
+                metadata = item.get("metadata") or {}
+                if metadata.get("infographic_url"):
+                    infographic_url = metadata["infographic_url"]
+                if metadata.get("youtube_link"):
+                    youtube_link = metadata["youtube_link"]
+                
+                # Fallback for old FAQ structure if any
+                if item.get("source_type") == "FAQ":
+                    if item.get("infographic_url"):
+                        infographic_url = item["infographic_url"]
+                    if item.get("youtube_link"):
+                        youtube_link = item["youtube_link"]
+                
+                if infographic_url or youtube_link:
+                    break
+        
+        response_payload = {
+            "reply": final_ans,
+            "mode": "medical",
+            "language": target_lang,
+            "youtube_link": youtube_link,
+            "infographic_url": infographic_url,
+            "route": "slm_rag",
+            "intent": intent_label
+        }
+        
+        # Light cleanup of output
+        cleaned_reply = guardrails.clean_output(final_ans)
+        
+        # NUCLEAR CLEANUP
+        import re
+        cleaned_reply = re.sub(r'(?i)\b(aam|aayi)\b[,.]*', '', cleaned_reply).strip()
+        response_payload["reply"] = cleaned_reply
+        
+        # Award points asynchronously
+        best_similarity = 0.0
+        if kb_results:
+             best_similarity = max((item.get("similarity", 0) for item in kb_results), default=0.0)
+
+        reward_type = classify_for_reward(route="slm_rag", rag_similarity=best_similarity)
+        asyncio.create_task(award_points(user_id, reward_type))
+        
+        # Store new questions for KB expansion
+        if reward_type == RewardType.NEW_QUESTION:
+            asyncio.create_task(store_new_question(user_id, message, best_similarity))
+        
+        try:
+            print(f"Response Payload: {response_payload}")
+        except UnicodeEncodeError:
+            print(f"Response Payload sent (contains special characters)")
+            
+        # BACKGROUND TASK: Generate answers for follow-ups
+        from modules.text_utils import extract_followup_questions
+        follow_ups = extract_followup_questions(final_ans)
+        if follow_ups:
+            background_tasks.add_task(
+                process_background_followups,
+                follow_up_questions=follow_ups,
+                user_id=user_id,
+                user_name=user_name,
+                target_lang=target_lang,
+                history=history
+            )
+            
+        return response_payload
+
+    # ===== ROUTE 3: OPENAI_RAG (Complex medical or default, RAG + GPT-4) =====
+    try:
+        final_ans, _kb = await generate_medical_response(
+            prompt=message,
+            target_lang=target_lang,
+            history=history,
+            user_name=user_name,
+        )
+        
+        # UNMASK PII IN RESPONSE (Restore "Hi Deepthi")
+        sec_manager = get_security_manager()
+        final_ans = sec_manager.unmask_pii(final_ans, user_id)
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to generate medical response: {e}")
+
+    try:
+        await save_sakhi_message(user_id, final_ans, target_lang)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to save Sakhi message: {e}")
+
+    # Extract infographic_url and youtube_link if available in kb_results
+    infographic_url = None
+    youtube_link = None
+
+    if _kb:
+        for item in _kb:
+            metadata = item.get("metadata") or {}
+            if metadata.get("infographic_url"):
+                infographic_url = metadata["infographic_url"]
+            if metadata.get("youtube_link"):
+                youtube_link = metadata["youtube_link"]
+                
+            if item.get("source_type") == "FAQ":
+                if item.get("infographic_url"):
+                    infographic_url = item["infographic_url"]
+                if item.get("youtube_link"):
+                    youtube_link = item["youtube_link"]
+            if infographic_url or youtube_link:
+                break
+
+    response_payload = {
+        "reply": final_ans, 
+        "mode": "medical", 
+        "language": target_lang,
+        "youtube_link": youtube_link,
+        "infographic_url": infographic_url,
+        "route": "openai_rag",
+        "intent": intent_label
+    }
+    
+    # Light cleanup of output
+    response_payload["reply"] = guardrails.clean_output(final_ans)
+    
+    # Award points asynchronously (MEDICAL = 3 pts for OpenAI RAG)
+    asyncio.create_task(award_points(user_id, RewardType.MEDICAL))
+    
+    # Safe logging to avoid Unicode errors on Windows console
+    try:
+        print(f"Response Payload: {response_payload}")
+    except UnicodeEncodeError:
+        print(f"Response Payload sent (contains special characters)")
+        
+    # BACKGROUND TASK: Generate answers for follow-ups
+    from modules.text_utils import extract_followup_questions
+    follow_ups = extract_followup_questions(final_ans)
+    if follow_ups:
+        background_tasks.add_task(
+            process_background_followups,
+            follow_up_questions=follow_ups,
+            user_id=user_id,
+            user_name=user_name,
+            target_lang=target_lang,
+            history=history
+        )
+        
+    return response_payload
+
+
 @app.post("/sakhi/chat")
 async def sakhi_chat(req: ChatRequest, background_tasks: BackgroundTasks):
     # 1. Resolve or Create User
@@ -360,16 +693,31 @@ async def sakhi_chat(req: ChatRequest, background_tasks: BackgroundTasks):
         if req.phone_number:
             try:
                 user = await create_partial_user(req.phone_number)
-                # Return Welcome Message
-                return {
-                    "reply": "Welcome to Sakhi! I'm here to support you on your health journey. ❤️ \n Let's get started! What should I call you? (Please type just your name, e.g., Deepthi)",
-                    "mode": "onboarding",
-                    "intent": "The intent is to onboarding the user",
-                    "language": "en",
-                    "youtube_link": None,
-                    "infographic_url": None,
-                    "route": "onboarding"
-                }
+                user_id = user.get("user_id")
+                msg = req.message.strip()
+                
+                # Check if this first message is a question/query
+                if is_onboarding_input_invalid(msg):
+                    await update_user_context(user_id, {"initial_question": msg})
+                    return {
+                        "reply": "Yeah, I will answer it but first of all I need to know some details regarding about you. What should I call you? (Please type just your name, e.g., Deepthi)",
+                        "mode": "onboarding",
+                        "intent": "The intent is to onboarding the user",
+                        "language": "en",
+                        "youtube_link": None,
+                        "infographic_url": None,
+                        "route": "onboarding"
+                    }
+                else:
+                    return {
+                        "reply": "Welcome to Sakhi! I'm here to support you on your health journey. ❤️ \n Let's get started! What should I call you? (Please type just your name, e.g., Deepthi)",
+                        "mode": "onboarding",
+                        "intent": "The intent is to onboarding the user",
+                        "language": "en",
+                        "youtube_link": None,
+                        "infographic_url": None,
+                        "route": "onboarding"
+                    }
             except Exception as e:
                 raise HTTPException(status_code=500, detail=f"Failed to register user: {e}")
         else:
@@ -387,6 +735,41 @@ async def sakhi_chat(req: ChatRequest, background_tasks: BackgroundTasks):
 
     msg = req.message.strip()
 
+    # Intercept queries/questions sent during onboarding
+    if not current_name or not current_gender or not current_location:
+        if is_onboarding_input_invalid(msg):
+            await update_user_context(user_id, {"initial_question": msg})
+            if not current_name:
+                return {
+                    "reply": "Yeah, I will answer it but first of all I need to know some details regarding about you. What should I call you? (Please type just your name, e.g., Deepthi)",
+                    "mode": "onboarding",
+                    "intent": "The intent is to ask for name",
+                    "language": "en",
+                    "youtube_link": None,
+                    "infographic_url": None,
+                    "route": "onboarding"
+                }
+            elif not current_gender:
+                return {
+                    "reply": f"Yeah, I will answer it but first of all I need to know some details regarding about you. Can you let me know your gender ? (Please reply with 'Male' or 'Female')",
+                    "mode": "onboarding",
+                    "intent": "The intent is to ask for gender",
+                    "language": "en",
+                    "youtube_link": None,
+                    "infographic_url": None,
+                    "route": "onboarding"
+                }
+            elif not current_location:
+                return {
+                    "reply": f"Yeah, I will answer it but first of all I need to know some details regarding about you. And finally, what's your location (City/Town)? (e.g., Vizag)",
+                    "mode": "onboarding",
+                    "intent": "The intent is to ask for location",
+                    "language": "en",
+                    "youtube_link": None,
+                    "infographic_url": None,
+                    "route": "onboarding"
+                }
+
     # STATE 1: WAITING FOR NAME (User sent Name)
     if not current_name:
         # Store REAL name in profile (Register Table)
@@ -403,12 +786,11 @@ async def sakhi_chat(req: ChatRequest, background_tasks: BackgroundTasks):
                 "route": "onboarding"
             }
         else:
-        
-        # Store MASKED name in conversation history (Con Table)
-        sec_manager = get_security_manager()
-        masked_msg = sec_manager.mask_name_direct(msg, user_id)
-        save_user_message(user_id, masked_msg, req.language)
-        
+            # Store MASKED name in conversation history (Con Table)
+            sec_manager = get_security_manager()
+            masked_msg = sec_manager.mask_name_direct(msg, user_id)
+            await save_user_message(user_id, masked_msg, req.language)
+            
             return {
                 "reply": "Welcome! Before we start, what should I call you? (Please type just your name, e.g., Deepthi)",
                 "mode": "onboarding",
@@ -451,28 +833,47 @@ async def sakhi_chat(req: ChatRequest, background_tasks: BackgroundTasks):
             # Update both keys to be safe
             await update_user_profile(user_id, {"location": extracted_location}) 
             
-            long_intro = (
-                "Thank you! Your profile is all set.\n"
-                "Welcome to JanmaSethu. I know that the journey to parenthood is filled with ups and downs, endless questions, and moments where you just need someone to listen.\n\n"
-                "That is why I am here.\n\n"
-                "I am Sakhi, and I want you to think of me not just as a tool, but as your trusted companion. I am your judgment-free friend, here to hold your hand through it all—from pre-parenthood to pregnancy and beyond.\n\n"
-                "How can I help you today?\n\n"
-                "💛 I am a Safe Space: Pour your heart out, ask me the \"silly\" questions, or just vent. I am here to listen without judgment.\n\n"
-                "👩‍⚕️ I offer Doctor-Approved Trust: While I speak to you like a friend, my wisdom comes from validated medical professionals, so you can trust the guidance I give.\n\n"
-                "🧠 I bring Visual Clarity: Confused by medical terms? I use simple infographics to make complex topics clear and easy to understand.\n\n"
-                "My goal is to restore your faith and give you strength when you need it most. I am ready to listen whenever you are ready to talk.\n\n"
-            )
+            # Fetch user context to check for initial_question
+            context = await get_user_context(user_id)
+            initial_question = context.get("initial_question")
             
-            return {
-                "reply": long_intro,
-                "mode": "onboarding_complete",
-                "image": "Sakhi_intro.png",
-                "intent": "The intent is to complete the onboarding",
-                "language": "en",
-                "youtube_link": None,
-                "infographic_url": None,
-                "route": "onboarding"
-            }
+            if initial_question:
+                # Clear initial_question from context
+                await update_user_context(user_id, {"initial_question": None})
+                
+                # Fetch updated user profile to ensure we pass correct details
+                updated_user = await get_user_profile(user_id)
+                
+                # Process the initial question through normal flow!
+                response = await process_normal_chat_flow(user_id, initial_question, req.language, updated_user, background_tasks)
+                
+                # Prepend "You are all setup.\n\n"
+                response["reply"] = f"You are all setup.\n\n{response['reply']}"
+                response["mode"] = "onboarding_complete"
+                return response
+            else:
+                long_intro = (
+                    "Thank you! Your profile is all set.\n"
+                    "Welcome to JanmaSethu. I know that the journey to parenthood is filled with ups and downs, endless questions, and moments where you just need someone to listen.\n\n"
+                    "That is why I am here.\n\n"
+                    "I am Sakhi, and I want you to think of me not just as a tool, but as your trusted companion. I am your judgment-free friend, here to hold your hand through it all—from pre-parenthood to pregnancy and beyond.\n\n"
+                    "How can I help you today?\n\n"
+                    "💛 I am a Safe Space: Pour your heart out, ask me the \"silly\" questions, or just vent. I am here to listen without judgment.\n\n"
+                    "👩‍⚕️ I offer Doctor-Approved Trust: While I speak to you like a friend, my wisdom comes from validated medical professionals, so you can trust the guidance I give.\n\n"
+                    "🧠 I bring Visual Clarity: Confused by medical terms? I use simple infographics to make complex topics clear and easy to understand.\n\n"
+                    "My goal is to restore your faith and give you strength when you need it most. I am ready to listen whenever you are ready to talk.\n\n"
+                )
+                
+                return {
+                    "reply": long_intro,
+                    "mode": "onboarding_complete",
+                    "image": "Sakhi_intro.png",
+                    "intent": "The intent is to complete the onboarding",
+                    "language": "en",
+                    "youtube_link": None,
+                    "infographic_url": None,
+                    "route": "onboarding"
+                }
         else:
             return {
                 "reply": f"Got it, {current_name}. And what's your location (City/Town)? (e.g., Vizag)",
@@ -483,7 +884,6 @@ async def sakhi_chat(req: ChatRequest, background_tasks: BackgroundTasks):
                 "infographic_url": None,
                 "route": "onboarding"
             }
-
 
     # 2.0 Check /rewards command
     if msg.lower() == "/rewards":
@@ -511,359 +911,8 @@ async def sakhi_chat(req: ChatRequest, background_tasks: BackgroundTasks):
              print("⚠️ HINT: Did you run setup_leads_strict.sql? The 'sakhi_chat_states' table might be missing.")
         pass
 
-    # 3. Normal Flow
-    
-    # ===== GUARDRAILS: Detect Intent & Handle Out-of-Scope =====
-    # Check if user is asking about off-topic things (sports, movies, etc.)
-    redirect_response = guardrails.get_redirect_for_out_of_scope(req.message)
-    if redirect_response:
-        # Politely redirect to fertility/pregnancy topics
-        try:
-            await save_user_message(user_id, req.message, req.language)
-            await save_sakhi_message(user_id, redirect_response, req.language)
-        except:
-            pass
-        return {
-            "reply": redirect_response,
-            "mode": "general",
-            "language": req.language,
-            "intent": "out_of_scope"
-        }
-    
-    try:
-        await save_user_message(user_id, req.message, req.language)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to save user message: {e}")
-
-    # STEP 0: Decide routing using Model Gateway
-    # NOTE: Router works best with English. Translate first for routing check?
-    from modules.translation_service import translate_query 
-    # STEP 0: Parallelize Translation and Classification
-    # To reduce latency, we run these independent tasks concurrently.
-    
-    # 1. Start Translation (Independent)
-    # Translate for internal logic only (routing + search)
-    translation_task = asyncio.create_task(translate_query(req.message, target_lang="en"))
-    
-    # 2. Start Classification (Independent)
-    classification_task = asyncio.create_task(classify_message(req.message))
-
-    # 3. Start Intent Label Generation (Independent)
-    # Just initiate it here, we will gather it later
-    # Use detected lang if available, else default to 'en' first, but we don't have it yet.
-    # So we can pass 'en' or wait.
-    # BETTER: Wait for classification/translation first? 
-    # Actually, let's run it parallel with just the raw message. SLM can handle language.
-    # We'll pass the requested language if user explicitly sent one, or just 'en' for now.
-    intent_task = asyncio.create_task(slm_client.generate_intent_label(req.message, language=req.language))
-
-    # Wait for all to complete
-    try:
-        english_intent_query, classification, intent_label = await asyncio.gather(
-            translation_task, 
-            classification_task, 
-            intent_task
-        )
-    except Exception as e:
-         # If classification fails, we might still have translation, but better to fail safe
-         raise HTTPException(status_code=500, detail=f"Failed during initial processing: {e}")
-    
-    # Pass English query to router for better accuracy on non-English inputs
-    route = await model_gateway.decide_route(english_intent_query)
-    # STEP: Decide FINAL response language (single source of truth)
-    detected_lang = classification.get("language", "en").lower()
-    signal = classification.get("signal", "NO")
-
-    if detected_lang == "tinglish":
-        target_lang = "Tinglish"   # respond in Tinglish
-    elif detected_lang in ["telugu", "te"]:
-        target_lang = "Telugu"
-    else:
-        target_lang = "English"
-
-
-    # Fetch user name for personalization
-    user_name = None
-    try:
-        profile = await get_user_profile(user_id)
-        if profile:
-            real_name = profile.get("name")
-            if real_name and real_name.strip():
-                # TRANSFORM TO TOKEN FOR LLM
-                sec_manager = get_security_manager()
-                user_name = sec_manager.mask_name_direct(real_name, user_id)
-            else:
-                 user_name = None
-    except Exception as e:
-        print(f"DEBUGGING ERROR: Failed to fetch profile for name: {e}")
-        user_name = None
-
-    print(f"DEBUG: Final user_name passed to LLM: '{user_name}'")
-
-    # Conversation history for both modes
-    history = await get_last_messages(user_id, limit=5)
-
-    # ===== ROUTE 1: SLM_DIRECT (Small talk, no RAG) =====
-    if route == Route.SLM_DIRECT:
-        try:
-            final_ans = await slm_client.generate_chat(
-                message=req.message,
-                language=target_lang,
-                user_name=user_name,
-                history=history,
-            )
-            
-            # UNMASK PII IN RESPONSE (Restore "Hi Deepthi")
-            sec_manager = get_security_manager()
-            final_ans = sec_manager.unmask_pii(final_ans, user_id)
-
-            # HARD ENFORCEMENT: Tinglish check for SLM
-            if target_lang.lower() == "tinglish":
-                 if contains_telugu_unicode(final_ans) or is_mostly_english(final_ans):
-                     print("⚠️ SLM Validation Failure. Forcing Rewrite.")
-                     final_ans = await force_rewrite_to_tinglish(final_ans, user_name=user_name)
-        except Exception as e:
-            raise HTTPException(status_code=500, detail=f"Failed to generate SLM chat response: {e}")
-        
-        try:
-            await save_sakhi_message(user_id, final_ans, target_lang)
-        except Exception as e:
-            raise HTTPException(status_code=500, detail=f"Failed to save Sakhi message: {e}")
-        
-        # Light cleanup of output
-        final_ans = guardrails.clean_output(final_ans)
-        
-        # STRIP FOLLOW-UP QUESTIONS for small talk (SLM_DIRECT should not have follow-ups)
-        import re
-        final_ans = re.sub(r'(?i)\n\s*follow\s*-?\s*ups?\s*:.*$', '', final_ans, flags=re.DOTALL).strip()
-        
-        # NUCLEAR CLEANUP for specific banned words
-        final_ans = re.sub(r'(?i)\b(aam|aayi)\b[,.]*', '', final_ans).strip()
-
-        # Award points asynchronously (CONVERSATIONAL = 1 pt)
-        asyncio.create_task(award_points(user_id, RewardType.CONVERSATIONAL))
-
-        return {
-            "reply": final_ans,
-            "mode": "general",
-            "language": target_lang,
-            "reply": final_ans,
-            "mode": "general",
-            "language": target_lang,
-            "route": "slm_direct",
-            "intent": intent_label
-        }
-    
-    # ===== ROUTE 2: SLM_RAG (Simple medical, RAG + SLM) =====
-    elif route == Route.SLM_RAG:
-        # Perform RAG search using TRANSLATED QUERY for better recall
-        try:
-            # We pass the translated english query to the search function
-            # Use english_intent_query for RAG search as it yields better semantic matches
-            search_query = english_intent_query if english_intent_query else req.message
-            kb_results, best_score = await hybrid_search_query(search_query) 
-            context_text = format_hybrid_context(kb_results, best_score)
-            
-            # 0.85 Hard Gate check
-            if best_score < INTEGRITY_THRESHOLD:
-                # In a real scenario, this would trigger the actual redirect
-                print(f"⚠️ INTEGRITY GATE TRIPPED: Score {best_score:.2f} < {INTEGRITY_THRESHOLD}")
-        except Exception as e:
-            raise HTTPException(status_code=500, detail=f"Failed to perform RAG search: {e}")
-        
-        # Generate response using SLM with context
-        try:
-            # STRATEGY CHANGE for Tinglish & Telugu:
-            # 1. Ask SLM for English (Ensures factual accuracy from RAG)
-            # 2. Use GPT-4o-mini to translate to natural Tinglish/Telugu
-            effective_lang = "English" if target_lang in ["Tinglish", "Telugu"] else target_lang
-
-            final_ans = await slm_client.generate_rag_response(
-                context=context_text,
-                message=req.message, # Keep original message for personality/tone matching
-                language=effective_lang,
-                user_name=user_name,
-                history=history,
-            )
-            
-            # UNMASK PII IN RESPONSE (Restore "Hi Deepthi")
-            sec_manager = get_security_manager()
-            final_ans = sec_manager.unmask_pii(final_ans, user_id)
-
-            # FORCE REWRITE
-            if target_lang == "Tinglish":
-                 print(f"ℹ️  Tinglish requested. Converting English SLM response to Tinglish...")
-                 # Note: force_rewrite_to_tinglish might need unmasked name to address user correctly?
-                 # Actually, unmasking first is better so GPT sees "Deepthi" and can transliterate/place it correctly.
-                 final_ans = await force_rewrite_to_tinglish(final_ans, user_name=real_name) # Pass REAL NAME for rewrite context
-            elif target_lang == "Telugu":
-                 print(f"ℹ️  Telugu requested. Converting English SLM response to Telugu...")
-                 final_ans = await force_rewrite_to_telugu(final_ans, user_name=real_name) # Pass REAL NAME for rewrite context
-        except Exception as e:
-            raise HTTPException(status_code=500, detail=f"Failed to generate SLM RAG response: {e}")
-        
-        try:
-            await save_sakhi_message(user_id, final_ans, target_lang)
-        except Exception as e:
-            raise HTTPException(status_code=500, detail=f"Failed to save Sakhi message: {e}")
-        
-        # Extract metadata from KB results
-        infographic_url = None
-        youtube_link = None
-        if kb_results:
-            for item in kb_results:
-                # Check for metadata first (new schema)
-                metadata = item.get("metadata") or {}
-                if metadata.get("infographic_url"):
-                    infographic_url = metadata["infographic_url"]
-                if metadata.get("youtube_link"):
-                    youtube_link = metadata["youtube_link"]
-                
-                # Fallback for old FAQ structure if any
-                if item.get("source_type") == "FAQ":
-                    if item.get("infographic_url"):
-                        infographic_url = item["infographic_url"]
-                    if item.get("youtube_link"):
-                        youtube_link = item["youtube_link"]
-                
-                if infographic_url or youtube_link:
-                    break
-        
-        response_payload = {
-            "reply": final_ans,
-            "mode": "medical",
-            "language": target_lang,
-            "youtube_link": youtube_link,
-            "infographic_url": infographic_url,
-            "infographic_url": infographic_url,
-            "route": "slm_rag",
-            "intent": intent_label
-        }
-        
-        # Light cleanup of output
-        cleaned_reply = guardrails.clean_output(final_ans)
-        
-        # NUCLEAR CLEANUP
-        import re
-        cleaned_reply = re.sub(r'(?i)\b(aam|aayi)\b[,.]*', '', cleaned_reply).strip()
-        response_payload["reply"] = cleaned_reply
-        
-        # Award points asynchronously
-        best_similarity = 0.0
-        if kb_results:
-             best_similarity = max((item.get("similarity", 0) for item in kb_results), default=0.0)
-
-        reward_type = classify_for_reward(route="slm_rag", rag_similarity=best_similarity)
-        asyncio.create_task(award_points(user_id, reward_type))
-        
-        # Store new questions for KB expansion
-        if reward_type == RewardType.NEW_QUESTION:
-            asyncio.create_task(store_new_question(user_id, req.message, best_similarity))
-        
-        # Safe logging to avoid Unicode errors on Windows console
-        try:
-            print(f"Response Payload: {response_payload}")
-        except UnicodeEncodeError:
-            print(f"Response Payload sent (contains special characters)")
-            
-        # # BACKGROUND TASK: Generate answers for follow-ups
-        # from modules.text_utils import extract_followup_questions
-        # follow_ups = extract_followup_questions(final_ans)
-        # if follow_ups:
-        #     background_tasks.add_task(
-        #         process_background_followups,
-        #         follow_up_questions=follow_ups,
-        #         user_id=user_id,
-        #         user_name=user_name,
-        #         target_lang=target_lang,
-        #         history=history
-        #     )
-            
-        return response_payload
-
-    # ===== ROUTE 3: OPENAI_RAG (Complex medical, ambiguous, or default queries) =====
-    # Model gateway has already decided this should go to OpenAI RAG
-    # Trust the model gateway decision - don't override with signal check
-
-    # ===== ROUTE 3: OPENAI_RAG (Complex medical or default, RAG + GPT-4) =====
-    # Medical mode: RAG
-    try:
-        final_ans, _kb = await generate_medical_response(
-            prompt=req.message,
-            target_lang=target_lang,
-            history=history,
-            user_name=user_name, # MASKED TOKEN passed here
-        )
-        
-        # UNMASK PII IN RESPONSE (Restore "Hi Deepthi")
-        sec_manager = get_security_manager()
-        final_ans = sec_manager.unmask_pii(final_ans, user_id)
-        
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to generate medical response: {e}")
-
-    try:
-        await save_sakhi_message(user_id, final_ans, target_lang)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to save Sakhi message: {e}")
-
-    # Extract infographic_url and youtube_link if available in kb_results
-    infographic_url = None
-    youtube_link = None
-
-    if _kb:
-        for item in _kb:
-            metadata = item.get("metadata") or {}
-            if metadata.get("infographic_url"):
-                infographic_url = metadata["infographic_url"]
-            if metadata.get("youtube_link"):
-                youtube_link = metadata["youtube_link"]
-                
-            if item.get("source_type") == "FAQ":
-                if item.get("infographic_url"):
-                    infographic_url = item["infographic_url"]
-                if item.get("youtube_link"):
-                    youtube_link = item["youtube_link"]
-            if infographic_url or youtube_link:
-                break
-
-    response_payload = {
-        "reply": final_ans, 
-        "mode": "medical", 
-        "language": target_lang,
-        "youtube_link": youtube_link,
-        "infographic_url": infographic_url,
-        "infographic_url": infographic_url,
-        "route": "openai_rag",
-        "intent": intent_label
-    }
-    
-    # Light cleanup of output
-    response_payload["reply"] = guardrails.clean_output(final_ans)
-    
-    # Award points asynchronously (MEDICAL = 3 pts for OpenAI RAG)
-    asyncio.create_task(award_points(user_id, RewardType.MEDICAL))
-    
-    # Safe logging to avoid Unicode errors on Windows console
-    try:
-        print(f"Response Payload: {response_payload}")
-    except UnicodeEncodeError:
-        print(f"Response Payload sent (contains special characters)")
-        
-    # # BACKGROUND TASK: Generate answers for follow-ups
-    # from modules.text_utils import extract_followup_questions
-    # follow_ups = extract_followup_questions(final_ans)
-    # if follow_ups:
-    #     background_tasks.add_task(
-    #         process_background_followups,
-    #         follow_up_questions=follow_ups,
-    #         user_id=user_id,
-    #         user_name=user_name,
-    #         target_lang=target_lang,
-    #         history=history
-    #     )
-        
-    return response_payload
+    # 2.2 Normal Chat Flow
+    return await process_normal_chat_flow(user_id, msg, req.language, user, background_tasks)
 
 
 @app.post("/user/answers")

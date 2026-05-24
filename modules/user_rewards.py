@@ -99,11 +99,11 @@ async def award_points(user_id: str, reward_type: RewardType) -> None:
         match = f"user_id=eq.{user_id}"
         await async_supabase_update("sakhi_users", match, {"rewards": new_total})
         
-        print(f"🏆 Awarded {points} points ({reward_type.name}) to user {user_id}. New total: {new_total}")
+        print(f"[REWARDS] Awarded {points} points ({reward_type.name}) to user {user_id}. New total: {new_total}")
         
     except Exception as e:
         # Log but don't fail the main request
-        print(f"⚠️ Failed to award points: {e}")
+        print(f"[WARNING] Failed to award points: {e}")
 
 
 async def store_new_question(user_id: str, question: str, similarity: float) -> None:
@@ -122,11 +122,11 @@ async def store_new_question(user_id: str, question: str, similarity: float) -> 
             "similarity_score": similarity
         }
         await async_supabase_insert("sakhi_new_questions", payload)
-        print(f"📝 Stored new question for KB expansion: '{question[:50]}...' (similarity: {similarity:.2f})")
+        print(f"[REWARDS] Stored new question for KB expansion: '{question[:50]}...' (similarity: {similarity:.2f})")
         
     except Exception as e:
         # Log but don't fail the main request
-        print(f"⚠️ Failed to store new question: {e}")
+        print(f"[WARNING] Failed to store new question: {e}")
 
 
 async def get_user_rewards(user_id: str) -> int:
@@ -151,5 +151,5 @@ async def get_user_rewards(user_id: str) -> int:
         return 0
         
     except Exception as e:
-        print(f"⚠️ Failed to fetch rewards: {e}")
+        print(f"[WARNING] Failed to fetch rewards: {e}")
         return 0

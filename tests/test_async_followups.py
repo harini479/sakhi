@@ -38,7 +38,7 @@ class TestDeferredFollowups(unittest.TestCase):
                 mock_post.return_value.raise_for_status = MagicMock()
                  
                 # Mock generate_medical_response to return text with follow-ups so extraction works
-                with patch("modules.response_builder.generate_medical_response", new_callable=AsyncMock) as mock_med:
+                with patch("main.generate_medical_response", new_callable=AsyncMock) as mock_med:
                     mock_med.return_value = ("Here is the answer.\n\n Follow ups :\n1. What is cost?\n2. Is it safe?", [])
                      
                     # Mock model_gateway to force OPENAI_RAG route
@@ -46,12 +46,24 @@ class TestDeferredFollowups(unittest.TestCase):
                         from modules.model_gateway import Route
                         mock_route.return_value = Route.OPENAI_RAG
                          
-                        # 1. Send Request
-                        print("Sending request to /sakhi/chat...")
-                        response = client.post("/sakhi/chat", json={
-                            "message": "Tell me about IVF",
-                            "phone_number": "1234567890"
-                        })
+                        with patch("main.get_user_by_phone", new_callable=AsyncMock) as mock_get_user:
+                            mock_get_user.return_value = {
+                                "user_id": "test-uuid-123",
+                                "name": "Test User",
+                                "gender": "Female",
+                                "location": "Vizag",
+                                "preferred_language": "en"
+                            }
+                            
+                            with patch("main.get_last_messages", new_callable=AsyncMock) as mock_history:
+                                mock_history.return_value = []
+                                
+                                # 1. Send Request
+                                print("Sending request to /sakhi/chat...")
+                                response = client.post("/sakhi/chat", json={
+                                    "message": "Tell me about IVF",
+                                    "phone_number": "1234567890"
+                                })
                         
                         print(f"Response Status: {response.status_code}")
                         if response.status_code != 200:
@@ -59,22 +71,37 @@ class TestDeferredFollowups(unittest.TestCase):
                         
                         self.assertEqual(response.status_code, 200)
                         data = response.json()
-                        print("Main Response:", data)
+                        try:
+                            print("Main Response:", data)
+                        except UnicodeEncodeError:
+                            print("Main Response: (contains special characters)")
                         self.assertIn("Follow ups", data["reply"])
                         
                         # 2. Verify Background Task execution
                         # With TestClient, background tasks run immediately after the response.
                         
                         if mock_gen.called:
-                            print("✅ generate_followup_answers_payload called!")
+                            try:
+                                print("✅ generate_followup_answers_payload called!")
+                            except UnicodeEncodeError:
+                                print("generate_followup_answers_payload called!")
                         else:
-                            print("❌ generate_followup_answers_payload NOT called")
+                            try:
+                                print("❌ generate_followup_answers_payload NOT called")
+                            except UnicodeEncodeError:
+                                print("generate_followup_answers_payload NOT called")
                             
                         if mock_post.called:
-                            print("✅ HTTP Post to Middleware called!")
-                            print("Call args:", mock_post.call_args)
+                            try:
+                                print("✅ HTTP Post to Middleware called!")
+                                print("Call args:", mock_post.call_args)
+                            except UnicodeEncodeError:
+                                print("HTTP Post to Middleware called!")
                         else:
-                            print("❌ HTTP Post to Middleware NOT called")
+                            try:
+                                print("❌ HTTP Post to Middleware NOT called")
+                            except UnicodeEncodeError:
+                                print("HTTP Post to Middleware NOT called")
                             
                         self.assertTrue(mock_gen.called)
                         self.assertTrue(mock_post.called)

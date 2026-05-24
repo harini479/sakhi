@@ -143,31 +143,41 @@ async def update_user_profile(user_id: str, updates: dict):
     return await async_supabase_update("sakhi_users", match, updates)
 
 
+async def get_user_context(user_id: str) -> dict:
+    """Retrieve the chat state context from sakhi_chat_states table."""
+    if not user_id:
+        raise ValueError("user_id is required")
+    try:
+        rows = await async_supabase_select("sakhi_chat_states", select="context", filters=f"user_id=eq.{user_id}")
+        if rows and isinstance(rows, list) and len(rows) > 0:
+            val = rows[0].get("context")
+            if val is None:
+                return {}
+            return val
+    except Exception as e:
+        print(f"Error fetching user context: {e}")
+        return {}
+    return {}
+
+
 async def update_user_context(user_id: str, context: dict):
     """
-    Update the context JSON column for the user.
+    Update the context JSON column for the user in sakhi_chat_states table.
     MERGES the new context with the existing one by first fetching.
     """
     if not user_id:
         raise ValueError("user_id is required")
 
-    # Fetch existing
-    profile = await get_user_profile(user_id)
-    if not profile:
-        raise ValueError("User not found")
-    
-    current_context = profile.get("context") or {}
-    print(f"DEBUG: Current Context for {user_id}: {current_context}")
-    if not isinstance(current_context, dict):
-        current_context = {}
-    
-    # Merge recursively? No, flat merge for now as per requirement
-    # But lead_flow is a dict. 
-    # If we update {"lead_flow": ...}, it overwrites the key "lead_flow". That is fine.
+    # Check if exists
+    rows = await async_supabase_select("sakhi_chat_states", select="user_id", filters=f"user_id=eq.{user_id}")
+    current_context = await get_user_context(user_id)
     current_context.update(context)
     
-    match = f"user_id=eq.{user_id}"
-    return await async_supabase_update("sakhi_users", match, {"context": current_context})
+    if rows:
+        match = f"user_id=eq.{user_id}"
+        return await async_supabase_update("sakhi_chat_states", match, {"context": current_context})
+    else:
+        return await async_supabase_insert("sakhi_chat_states", {"user_id": user_id, "context": current_context})
 
 
 

@@ -30,7 +30,7 @@ def test_validation_flow():
     data = resp.json()
     reply = data.get("reply", "").encode('ascii', 'ignore').decode('ascii')
     print(f"Reply: {reply}")
-    assert "Before we start, what should I call you?" in reply
+    assert "Yeah, I will answer it but first of all" in reply
     assert data.get("mode") == "onboarding"
 
     # 4. Test Valid Conversational Name
@@ -50,7 +50,8 @@ def test_validation_flow():
     data = resp.json()
     reply = data.get("reply", "").encode('ascii', 'ignore').decode('ascii')
     print(f"Reply: {reply}")
-    assert "Can you let me know your gender, Deepthi?" in reply
+    assert "Yeah, I will answer it but first of all" in reply
+    assert "Can you let me know your gender" in reply
     assert data.get("mode") == "onboarding"
 
     # 6. Test Valid Conversational/Tinglish Gender
@@ -70,6 +71,7 @@ def test_validation_flow():
     data = resp.json()
     reply = data.get("reply", "").encode('ascii', 'ignore').decode('ascii')
     print(f"Reply: {reply}")
+    assert "Yeah, I will answer it but first of all" in reply
     assert "what's your location (City/Town)?" in reply
     assert data.get("mode") == "onboarding"
 
@@ -80,7 +82,7 @@ def test_validation_flow():
     data = resp.json()
     reply = data.get("reply", "").encode('ascii', 'ignore').decode('ascii')
     print(f"Reply: {reply[:150]}...")
-    assert "Your profile is all set." in reply
+    assert "You are all setup." in reply
     assert data.get("mode") == "onboarding_complete"
 
     print("\nAll validation and LLM-extraction test cases passed successfully!")

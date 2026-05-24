@@ -1,6 +1,7 @@
 import sys
 import os
 import argparse
+import asyncio
 from typing import List, Dict, Any
 
 # Add the project root to sys.path
@@ -16,20 +17,20 @@ def main():
     parser.add_argument("--key", type=str, help="Override Supabase Service Role Key")
     args = parser.parse_args()
 
-    # MONKEYPATCH: If special credentials are provided, override the global supabase_rpc
+    # MONKEYPATCH: If special credentials are provided, override the global async_supabase_rpc
     if args.url and args.key:
         print(f"[WARNING] Overriding default database with: {args.url}")
         try:
             temp_client = create_client(args.url, args.key)
             
-            def custom_rpc(function_name: str, params: Dict[str, Any]):
+            async def custom_rpc(function_name: str, params: Dict[str, Any]):
                 res = temp_client.rpc(function_name, params=params).execute()
                 if hasattr(res, "error") and res.error:
                     raise Exception(f"Personal Supabase RPC error: {res.error}")
                 return res.data if hasattr(res, "data") else res
             
             # Patch the imported function in the hybrid_search module
-            hs.supabase_rpc = custom_rpc
+            hs.async_supabase_rpc = custom_rpc
         except Exception as e:
             print(f"[ERROR] Failed to initialize custom Supabase client: {e}")
             sys.exit(1)
@@ -47,7 +48,7 @@ def main():
 
     try:
         # 1. Execute Hybrid Search
-        results, best_score = hybrid_search_query(args.query)
+        results, best_score = asyncio.run(hybrid_search_query(args.query))
 
         # 2. Display Results
         print(f"Best Fusion Score: {best_score:.4f}")
