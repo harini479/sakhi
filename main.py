@@ -4,6 +4,7 @@ from fastapi import FastAPI, HTTPException, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 import asyncio
+import re
 from modules.user_profile import (
     create_user,
     update_preferred_language,
@@ -20,9 +21,13 @@ from modules.user_profile import (
 )
 from modules.response_builder import (
     classify_message,
+    contains_telugu_unicode,
+    force_rewrite_to_telugu,
+    force_rewrite_to_tinglish,
     generate_intent_label,
     generate_medical_response,
     generate_smalltalk_response,
+    is_mostly_english,
     process_background_followups,
 )
 
@@ -245,6 +250,28 @@ async def _safe_save_sakhi_message(user_id: str, message: str, language: str) ->
     except Exception as e:
         print(f"Failed to save Sakhi message in background: {e}")
 
+
+def _finalize_visible_reply(user_id: str, text: str, fallback_name: str | None = None) -> str:
+    """
+    Convert any leaked masking tokens back to user-visible text before responding.
+    """
+    if not text:
+        return text
+
+    sec_manager = get_security_manager()
+    final_text = sec_manager.unmask_pii(text, user_id)
+
+    safe_name = fallback_name.strip() if fallback_name and fallback_name.strip() else None
+    if safe_name:
+        final_text = re.sub(r"\{\{\s*PERSON_[a-zA-Z0-9]+\s*\}\}", safe_name, final_text)
+
+    # Last-mile safety: no masking token should be visible to the user.
+    final_text = re.sub(r"\{\{\s*[A-Z]+_[a-zA-Z0-9]+\s*\}\}", "", final_text)
+    final_text = re.sub(r"\s+([,!.?])", r"\1", final_text)
+    final_text = re.sub(r"[ \t]{2,}", " ", final_text)
+    final_text = re.sub(r"\n{3,}", "\n\n", final_text)
+    return final_text.strip()
+
 async def extract_name_from_onboarding(message: str) -> str | None:
     if is_onboarding_input_invalid(message):
         return None
@@ -401,12 +428,8 @@ async def process_normal_chat_flow(
 
 
     # Fetch user name for personalization
-    user_name = None
     real_name = user.get("name")
-    if real_name and real_name.strip():
-        # TRANSFORM TO TOKEN FOR LLM
-        sec_manager = get_security_manager()
-        user_name = sec_manager.mask_name_direct(real_name, user_id)
+    user_name = real_name.strip() if real_name and real_name.strip() else None
 
     print(f"DEBUG: Final user_name passed to LLM: '{user_name}'")
 
@@ -427,15 +450,14 @@ async def process_normal_chat_flow(
             intent_task = asyncio.create_task(generate_intent_label(message, target_lang=target_lang))
             final_ans, intent_label = await asyncio.gather(smalltalk_task, intent_task)
 
-            # UNMASK PII IN RESPONSE (Restore "Hi Deepthi")
-            sec_manager = get_security_manager()
-            final_ans = sec_manager.unmask_pii(final_ans, user_id)
+            final_ans = _finalize_visible_reply(user_id, final_ans, fallback_name=real_name)
 
             # HARD ENFORCEMENT: Tinglish check for SLM
             if target_lang.lower() == "tinglish":
                  if contains_telugu_unicode(final_ans) or is_mostly_english(final_ans):
                      print("⚠️ SLM Validation Failure. Forcing Rewrite.")
-                     final_ans = await force_rewrite_to_tinglish(final_ans, user_name=user_name)
+                     final_ans = await force_rewrite_to_tinglish(final_ans, user_name=real_name)
+                     final_ans = _finalize_visible_reply(user_id, final_ans, fallback_name=real_name)
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"Failed to generate GPT chat response: {e}")
         
@@ -445,7 +467,6 @@ async def process_normal_chat_flow(
         final_ans = guardrails.clean_output(final_ans)
         
         # STRIP FOLLOW-UP QUESTIONS for small talk (SLM_DIRECT should not have follow-ups)
-        import re
         final_ans = re.sub(r'(?i)\n\s*follow\s*-?\s*ups?\s*:.*$', '', final_ans, flags=re.DOTALL).strip()
         
         # NUCLEAR CLEANUP for specific banned words
@@ -493,17 +514,17 @@ async def process_normal_chat_flow(
                 history=history,
             )
             
-            # UNMASK PII IN RESPONSE (Restore "Hi Deepthi")
-            sec_manager = get_security_manager()
-            final_ans = sec_manager.unmask_pii(final_ans, user_id)
+            final_ans = _finalize_visible_reply(user_id, final_ans, fallback_name=real_name)
 
             # FORCE REWRITE
             if target_lang == "Tinglish":
                  print(f"ℹ️  Tinglish requested. Converting English SLM response to Tinglish...")
                  final_ans = await force_rewrite_to_tinglish(final_ans, user_name=real_name)
+                 final_ans = _finalize_visible_reply(user_id, final_ans, fallback_name=real_name)
             elif target_lang == "Telugu":
                  print(f"ℹ️  Telugu requested. Converting English SLM response to Telugu...")
                  final_ans = await force_rewrite_to_telugu(final_ans, user_name=real_name)
+                 final_ans = _finalize_visible_reply(user_id, final_ans, fallback_name=real_name)
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"Failed to generate SLM RAG response: {e}")
         
@@ -547,7 +568,6 @@ async def process_normal_chat_flow(
         cleaned_reply = guardrails.clean_output(final_ans)
         
         # NUCLEAR CLEANUP
-        import re
         cleaned_reply = re.sub(r'(?i)\b(aam|aayi)\b[,.]*', '', cleaned_reply).strip()
         response_payload["reply"] = cleaned_reply
         
@@ -596,9 +616,7 @@ async def process_normal_chat_flow(
         intent_task = asyncio.create_task(generate_intent_label(message, target_lang=target_lang))
         (final_ans, _kb), intent_label = await asyncio.gather(medical_task, intent_task)
 
-        # UNMASK PII IN RESPONSE (Restore "Hi Deepthi")
-        sec_manager = get_security_manager()
-        final_ans = sec_manager.unmask_pii(final_ans, user_id)
+        final_ans = _finalize_visible_reply(user_id, final_ans, fallback_name=real_name)
         
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to generate medical response: {e}")

@@ -65,8 +65,10 @@ async def get_last_messages(user_id: str, limit: int = 5):
         role = "user" if r.get("message_type") == "user" else "sakhi"
         masked_text = r.get("message_text", "") or ""
         
-        # Security: Unmask ONLY Medical terms for LLM Context
-        context_text = sec_manager.unmask_medical_only(masked_text)
+        # Restore same-user PII before prompt construction so placeholder tokens
+        # never get reinforced back into the model context.
+        context_text = sec_manager.unmask_pii(masked_text, user_id)
+        context_text = sec_manager.unmask_medical_only(context_text)
         
         history.append({"role": role, "content": context_text})
 
