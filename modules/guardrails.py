@@ -385,6 +385,11 @@ class OutputCleanup:
             return response
         
         cleaned = response
+
+        # Convert escaped newlines that occasionally leak from model output
+        # into real newlines before normal whitespace cleanup.
+        cleaned = re.sub(r'(?:\\r\\n|\\n|\\r)+$', '', cleaned)
+        cleaned = cleaned.replace("\\r\\n", "\n").replace("\\n", "\n").replace("\\r", "\n")
         
         # Remove AI self-references
         for pattern, replacement in cls.REMOVE_PATTERNS:

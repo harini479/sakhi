@@ -7,7 +7,12 @@ from dotenv import load_dotenv
 
 # Internal module imports
 from modules.detect_lang import detect_language
-from modules.text_utils import truncate_response
+from modules.text_utils import (
+    build_followup_section,
+    extract_followup_questions,
+    strip_followup_section,
+    truncate_response,
+)
 from modules.hybrid_search import hybrid_search_query, format_hybrid_context
 
 # Load env variables (ensure .env is loaded)
@@ -364,6 +369,96 @@ def _build_history_block(history: Optional[List[Dict[str, str]]]) -> str:
     block += "=== END HISTORY ===\n"
     return block
 
+
+async def _generate_missing_followups(
+    prompt: str,
+    answer_text: str,
+    target_lang: str,
+    existing_questions: Optional[List[str]] = None,
+) -> List[str]:
+    """
+    Generate follow-up questions so the final response has 2-3 user-style questions.
+    """
+    existing_questions = existing_questions or []
+    needed = max(0, 2 - len(existing_questions))
+    if needed == 0:
+        return existing_questions[:3]
+
+    system_prompt = (
+        "You create follow-up questions for Sakhi medical replies.\n"
+        "Return only the follow-up questions, one per line.\n"
+        "Rules:\n"
+        f"1. Return exactly {needed} questions.\n"
+        "2. Each question must sound like the patient/user is asking Sakhi.\n"
+        "3. Do not write assistant-style suggestions or prompts.\n"
+        "4. Keep them medically relevant to the user's original question and the answer.\n"
+        "5. Use natural direct question forms like What, How, Is it, Can I.\n"
+        "6. Do not add any heading, numbering explanation, or extra text.\n"
+        f"7. Use the target language: {target_lang}.\n"
+    )
+
+    user_content = (
+        f"Original user question:\n{prompt}\n\n"
+        f"Current answer:\n{strip_followup_section(answer_text)}\n\n"
+        f"Existing follow-up questions already kept:\n" + "\n".join(existing_questions)
+    )
+
+    try:
+        completion = await client.chat.completions.create(
+            model="gpt-4o-mini",
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_content},
+            ],
+            temperature=0.3,
+            max_tokens=160,
+        )
+        raw_text = completion.choices[0].message.content.strip()
+        generated = []
+        for line in raw_text.splitlines():
+            cleaned = re.sub(r'^(\d+[\.\)]|\-|\*)\s*', '', line.strip())
+            if cleaned:
+                generated.append(cleaned)
+        merged = existing_questions + generated
+        return merged[:3]
+    except Exception as e:
+        print(f"Missing follow-up generation error: {e}")
+        fallback = existing_questions + [
+            "What should I watch out for next?",
+            "When should I talk to a doctor about this?",
+        ]
+        return fallback[:3]
+
+
+async def _ensure_followup_questions(
+    response_text: str,
+    prompt: str,
+    target_lang: str,
+) -> str:
+    """
+    Guarantee that a reply contains 2 to 3 follow-up questions.
+    """
+    base_text = strip_followup_section(response_text)
+    followups = extract_followup_questions(response_text)
+    followups = followups[:3]
+
+    if len(followups) < 2:
+        followups = await _generate_missing_followups(
+            prompt=prompt,
+            answer_text=response_text,
+            target_lang=target_lang,
+            existing_questions=followups,
+        )
+
+    if len(followups) < 2:
+        followups.extend([
+            "What should I watch out for next?",
+            "When should I talk to a doctor about this?",
+        ])
+
+    followups = followups[:3]
+    return base_text + build_followup_section(followups)
+
 # =============================================================================
 # PUBLIC FUNCTIONS
 # =============================================================================
@@ -543,10 +638,14 @@ async def generate_medical_response(
         "   - Use Hyphens (- ) for bullet points. Do NOT use * for bullets.\n"
         "   - Use Single Asterisks (*text*) for bolding. Do NOT use **text**.\n"
         "   - Main helpful response (Paragraphs or lists).\n"
-        "   - Add '\\n\\n' (Double Newline).\n"
+        "   - Insert one blank line before the follow-up section.\n"
         "   - Write ' Follow ups : ' (Note the leading space).\n"
-        "   - Add '\\n' (Single Newline).\n"
-        "   - 3 context-aware follow-up questions from the next line.\n"
+        "   - Put the follow-up questions on the next lines, one per line.\n"
+        "   - Include at least 2 and at most 3 context-aware follow-up questions.\n"
+        "   - Each follow-up must be written as a direct user/patient question to Sakhi.\n"
+        "   - They must sound like what the user may ask next, not what Sakhi is asking the user.\n"
+        "   - Use plain question form such as 'What...', 'How...', 'Is it...', 'Can I...'.\n"
+        "   - Do NOT write assistant-style prompts such as 'Would you like to know...', 'Do you want...', 'Here are some follow-up questions...', or 'You may ask...'.\n"
         "   - CRITICAL: Do NOT use '**Follow-up**' or 'Follow Up:' or ANY other variation. Use EXACTLY ' Follow ups : '.\n"
         f"{name_block}\n"
         "Address the user by name when available; if the name is long, use a shorter friendly form.\n"
@@ -571,12 +670,22 @@ async def generate_medical_response(
         
         # Truncate and strip trailing whitespace/newlines
         response_text = truncate_response(response_text).rstrip()
+        response_text = await _ensure_followup_questions(
+            response_text=response_text,
+            prompt=prompt,
+            target_lang=target_lang,
+        )
         
         # HARD ENFORCEMENT: Tinglish check
         t_lang_s = time.time()
         if target_lang.lower() == "tinglish":
             if contains_telugu_unicode(response_text) or is_mostly_english(response_text):
                  response_text = await force_rewrite_to_tinglish(response_text, user_name=user_name)
+                 response_text = await _ensure_followup_questions(
+                     response_text=response_text,
+                     prompt=prompt,
+                     target_lang=target_lang,
+                 )
         t_lang_e = time.time()
         
         print(f"[TIMING] Medical RAG: {t_rag_e - t_rag_s:.2f}s | LLM Generation: {t_llm_e - t_llm_s:.2f}s | Translation: {t_lang_e - t_lang_s:.2f}s | Total Med_Gen: {time.time() - t_total_s:.2f}s", flush=True)

@@ -3,6 +3,7 @@
 Utility functions for text processing.
 """
 
+import re
 import tiktoken
 
 MAX_RESPONSE_LENGTH = 1024  # WhatsApp-friendly character limit
@@ -119,8 +120,6 @@ def extract_followup_questions(text: str) -> list[str]:
     Extracts follow-up questions from the response text.
     Assumes " Follow ups :" marker.
     """
-    import re
-    
     # Locate the marker
     match = re.search(r'(?i)\n\s*follow\s*-?\s*ups\s*:', text)
     if not match:
@@ -143,4 +142,31 @@ def extract_followup_questions(text: str) -> list[str]:
             questions.append(cleaned)
             
     return questions[:3] # Limit to 3
+
+
+def strip_followup_section(text: str) -> str:
+    """
+    Remove the follow-up block from the text, if present.
+    """
+    return re.sub(r'(?is)\n\s*follow\s*-?\s*ups\s*:.*$', '', text).rstrip()
+
+
+def build_followup_section(questions: list[str]) -> str:
+    """
+    Build the standard follow-up block.
+    """
+    cleaned_questions = []
+    for question in questions[:3]:
+        cleaned = re.sub(r'^(\d+[\.\)]|\-|\*)\s*', '', (question or "").strip())
+        if not cleaned:
+            continue
+        if not re.search(r'[?]$', cleaned):
+            cleaned = cleaned.rstrip(".!") + "?"
+        cleaned_questions.append(cleaned)
+
+    if not cleaned_questions:
+        return ""
+
+    body = "\n".join(f"- {question}" for question in cleaned_questions)
+    return f"\n\n Follow ups :\n{body}"
 
