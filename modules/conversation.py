@@ -1,4 +1,5 @@
 # modules/conversation.py
+import asyncio
 from datetime import datetime
 import uuid
 import json
@@ -12,7 +13,11 @@ from modules.security import get_security_manager
 async def _save_message(user_id: str, message: str, lang: str, message_type: str, chat_id: str | None = None):
     # Security: Apply Hybrid Masking
     sec_manager = get_security_manager()
-    masked_text = sec_manager.mask_hybrid(message, user_id)
+    mask_async = getattr(sec_manager, "mask_hybrid_async", None)
+    if asyncio.iscoroutinefunction(mask_async):
+        masked_text = await mask_async(message, user_id)
+    else:
+        masked_text = sec_manager.mask_hybrid(message, user_id)
 
     payload = {
         "user_id": user_id,
@@ -67,7 +72,11 @@ async def get_last_messages(user_id: str, limit: int = 5):
         
         # Restore same-user PII before prompt construction so placeholder tokens
         # never get reinforced back into the model context.
-        context_text = sec_manager.unmask_pii(masked_text, user_id)
+        unmask_async = getattr(sec_manager, "unmask_pii_async", None)
+        if asyncio.iscoroutinefunction(unmask_async):
+            context_text = await unmask_async(masked_text, user_id)
+        else:
+            context_text = sec_manager.unmask_pii(masked_text, user_id)
         context_text = sec_manager.unmask_medical_only(context_text)
         
         history.append({"role": role, "content": context_text})

@@ -251,7 +251,7 @@ async def _safe_save_sakhi_message(user_id: str, message: str, language: str) ->
         print(f"Failed to save Sakhi message in background: {e}")
 
 
-def _finalize_visible_reply(user_id: str, text: str, fallback_name: str | None = None) -> str:
+async def _finalize_visible_reply(user_id: str, text: str, fallback_name: str | None = None) -> str:
     """
     Convert any leaked masking tokens back to user-visible text before responding.
     """
@@ -259,7 +259,11 @@ def _finalize_visible_reply(user_id: str, text: str, fallback_name: str | None =
         return text
 
     sec_manager = get_security_manager()
-    final_text = sec_manager.unmask_pii(text, user_id)
+    unmask_async = getattr(sec_manager, "unmask_pii_async", None)
+    if asyncio.iscoroutinefunction(unmask_async):
+        final_text = await unmask_async(text, user_id)
+    else:
+        final_text = sec_manager.unmask_pii(text, user_id)
 
     safe_name = fallback_name.strip() if fallback_name and fallback_name.strip() else None
     if safe_name:
@@ -450,14 +454,14 @@ async def process_normal_chat_flow(
             intent_task = asyncio.create_task(generate_intent_label(message, target_lang=target_lang))
             final_ans, intent_label = await asyncio.gather(smalltalk_task, intent_task)
 
-            final_ans = _finalize_visible_reply(user_id, final_ans, fallback_name=real_name)
+            final_ans = await _finalize_visible_reply(user_id, final_ans, fallback_name=real_name)
 
             # HARD ENFORCEMENT: Tinglish check for SLM
             if target_lang.lower() == "tinglish":
                  if contains_telugu_unicode(final_ans) or is_mostly_english(final_ans):
                      print("⚠️ SLM Validation Failure. Forcing Rewrite.")
                      final_ans = await force_rewrite_to_tinglish(final_ans, user_name=real_name)
-                     final_ans = _finalize_visible_reply(user_id, final_ans, fallback_name=real_name)
+                     final_ans = await _finalize_visible_reply(user_id, final_ans, fallback_name=real_name)
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"Failed to generate GPT chat response: {e}")
         
@@ -514,17 +518,17 @@ async def process_normal_chat_flow(
                 history=history,
             )
             
-            final_ans = _finalize_visible_reply(user_id, final_ans, fallback_name=real_name)
+            final_ans = await _finalize_visible_reply(user_id, final_ans, fallback_name=real_name)
 
             # FORCE REWRITE
             if target_lang == "Tinglish":
                  print(f"ℹ️  Tinglish requested. Converting English SLM response to Tinglish...")
                  final_ans = await force_rewrite_to_tinglish(final_ans, user_name=real_name)
-                 final_ans = _finalize_visible_reply(user_id, final_ans, fallback_name=real_name)
+                 final_ans = await _finalize_visible_reply(user_id, final_ans, fallback_name=real_name)
             elif target_lang == "Telugu":
                  print(f"ℹ️  Telugu requested. Converting English SLM response to Telugu...")
                  final_ans = await force_rewrite_to_telugu(final_ans, user_name=real_name)
-                 final_ans = _finalize_visible_reply(user_id, final_ans, fallback_name=real_name)
+                 final_ans = await _finalize_visible_reply(user_id, final_ans, fallback_name=real_name)
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"Failed to generate SLM RAG response: {e}")
         
@@ -616,7 +620,7 @@ async def process_normal_chat_flow(
         intent_task = asyncio.create_task(generate_intent_label(message, target_lang=target_lang))
         (final_ans, _kb), intent_label = await asyncio.gather(medical_task, intent_task)
 
-        final_ans = _finalize_visible_reply(user_id, final_ans, fallback_name=real_name)
+        final_ans = await _finalize_visible_reply(user_id, final_ans, fallback_name=real_name)
         
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to generate medical response: {e}")
@@ -796,7 +800,11 @@ async def sakhi_chat(req: ChatRequest, background_tasks: BackgroundTasks):
         else:
             # Store MASKED name in conversation history (Con Table)
             sec_manager = get_security_manager()
-            masked_msg = sec_manager.mask_name_direct(msg, user_id)
+            mask_name_async = getattr(sec_manager, "mask_name_direct_async", None)
+            if asyncio.iscoroutinefunction(mask_name_async):
+                masked_msg = await mask_name_async(msg, user_id)
+            else:
+                masked_msg = sec_manager.mask_name_direct(msg, user_id)
             await save_user_message(user_id, masked_msg, req.language)
             
             return {
