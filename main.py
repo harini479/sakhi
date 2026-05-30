@@ -20,22 +20,19 @@ from modules.user_profile import (
 )
 from modules.response_builder import (
     classify_message,
+    generate_intent_label,
     generate_medical_response,
     generate_smalltalk_response,
-    contains_telugu_unicode,
-    is_mostly_english,
-    force_rewrite_to_tinglish,
-    force_rewrite_to_telugu,
     process_background_followups,
 )
 
 from modules.conversation import save_user_message, save_sakhi_message, get_last_messages
 from modules.user_answers import save_bulk_answers
-from modules.model_gateway import get_model_gateway, Route
-from modules.slm_client import get_slm_client
+# Legacy SLM-first routing is intentionally disabled.
+# from modules.model_gateway import get_model_gateway, Route
+# from modules.slm_client import get_slm_client
 from modules.guardrails import get_guardrails
 from modules.security import get_security_manager
-from modules.hybrid_search import hybrid_search_query, format_hybrid_context, INTEGRITY_THRESHOLD
 from modules.lead_manager import handle_lead_flow, _get_chat_state
 from modules.user_rewards import (
     award_points,
@@ -59,9 +56,10 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Initialize model gateway, SLM client, and guardrails (singleton instances)
-model_gateway = get_model_gateway()
-slm_client = get_slm_client()
+# Initialize guardrails singleton.
+# Legacy SLM/model gateway instances are intentionally disabled.
+# model_gateway = get_model_gateway()
+# slm_client = get_slm_client()
 guardrails = get_guardrails()
 
 
@@ -233,6 +231,20 @@ def is_onboarding_input_invalid(message: str) -> bool:
 
 openai_client = AsyncOpenAI(api_key=os.getenv("OPENAI_API_KEY"))
 
+
+async def _safe_save_user_message(user_id: str, message: str, language: str) -> None:
+    try:
+        await save_user_message(user_id, message, language)
+    except Exception as e:
+        print(f"Failed to save user message in background: {e}")
+
+
+async def _safe_save_sakhi_message(user_id: str, message: str, language: str) -> None:
+    try:
+        await save_sakhi_message(user_id, message, language)
+    except Exception as e:
+        print(f"Failed to save Sakhi message in background: {e}")
+
 async def extract_name_from_onboarding(message: str) -> str | None:
     if is_onboarding_input_invalid(message):
         return None
@@ -361,52 +373,22 @@ async def process_normal_chat_flow(
     redirect_response = guardrails.get_redirect_for_out_of_scope(message)
     if redirect_response:
         # Politely redirect to fertility/pregnancy topics
-        try:
-            await save_user_message(user_id, message, language)
-            await save_sakhi_message(user_id, redirect_response, language)
-        except:
-            pass
+        background_tasks.add_task(_safe_save_user_message, user_id, message, language)
+        background_tasks.add_task(_safe_save_sakhi_message, user_id, redirect_response, language)
         return {
             "reply": redirect_response,
             "mode": "general",
             "language": language,
             "intent": "out_of_scope"
         }
-    
-    try:
-        await save_user_message(user_id, message, language)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to save user message: {e}")
 
-    # STEP 0: Decide routing using Model Gateway
-    from modules.translation_service import translate_query 
-    # STEP 0: Parallelize Translation and Classification
-    # To reduce latency, we run these independent tasks concurrently.
-    
-    # 1. Start Translation (Independent)
-    # Translate for internal logic only (routing + search)
-    translation_task = asyncio.create_task(translate_query(message, target_lang="en"))
-    
-    # 2. Start Classification (Independent)
-    classification_task = asyncio.create_task(classify_message(message))
- 
-    # 3. Start Intent Label Generation (Independent)
-    intent_task = asyncio.create_task(slm_client.generate_intent_label(message, language=language))
+    asyncio.create_task(_safe_save_user_message(user_id, message, language))
 
-    # Wait for all to complete
     try:
-        english_intent_query, classification, intent_label = await asyncio.gather(
-            translation_task, 
-            classification_task, 
-            intent_task
-        )
+        classification = await classify_message(message)
     except Exception as e:
-         # If classification fails, we might still have translation, but better to fail safe
-         raise HTTPException(status_code=500, detail=f"Failed during initial processing: {e}")
-    
-    # Pass English query to router for better accuracy on non-English inputs
-    route = await model_gateway.decide_route(english_intent_query)
-    # STEP: Decide FINAL response language (single source of truth)
+        raise HTTPException(status_code=500, detail=f"Failed during initial processing: {e}")
+
     detected_lang = classification.get("language", "en").lower()
     signal = classification.get("signal", "NO")
 
@@ -431,16 +413,20 @@ async def process_normal_chat_flow(
     # Conversation history for both modes
     history = await get_last_messages(user_id, limit=5)
 
-    # ===== ROUTE 1: SLM_DIRECT (Small talk, no RAG) =====
-    if route == Route.SLM_DIRECT:
+    # ===== GPT DIRECT (Small talk, no SLM) =====
+    if signal == "SMALLTALK":
         try:
-            final_ans = await slm_client.generate_chat(
-                message=message,
-                language=target_lang,
-                user_name=user_name,
-                history=history,
+            smalltalk_task = asyncio.create_task(
+                generate_smalltalk_response(
+                    prompt=message,
+                    target_lang=target_lang,
+                    user_name=user_name,
+                    history=history,
+                )
             )
-            
+            intent_task = asyncio.create_task(generate_intent_label(message, target_lang=target_lang))
+            final_ans, intent_label = await asyncio.gather(smalltalk_task, intent_task)
+
             # UNMASK PII IN RESPONSE (Restore "Hi Deepthi")
             sec_manager = get_security_manager()
             final_ans = sec_manager.unmask_pii(final_ans, user_id)
@@ -451,12 +437,9 @@ async def process_normal_chat_flow(
                      print("⚠️ SLM Validation Failure. Forcing Rewrite.")
                      final_ans = await force_rewrite_to_tinglish(final_ans, user_name=user_name)
         except Exception as e:
-            raise HTTPException(status_code=500, detail=f"Failed to generate SLM chat response: {e}")
+            raise HTTPException(status_code=500, detail=f"Failed to generate GPT chat response: {e}")
         
-        try:
-            await save_sakhi_message(user_id, final_ans, target_lang)
-        except Exception as e:
-            raise HTTPException(status_code=500, detail=f"Failed to save Sakhi message: {e}")
+        background_tasks.add_task(_safe_save_sakhi_message, user_id, final_ans, target_lang)
         
         # Light cleanup of output
         final_ans = guardrails.clean_output(final_ans)
@@ -468,19 +451,19 @@ async def process_normal_chat_flow(
         # NUCLEAR CLEANUP for specific banned words
         final_ans = re.sub(r'(?i)\b(aam|aayi)\b[,.]*', '', final_ans).strip()
 
-        # Award points asynchronously (CONVERSATIONAL = 1 pt)
-        asyncio.create_task(award_points(user_id, RewardType.CONVERSATIONAL))
+        reward_type = classify_for_reward(route="openai_direct")
+        asyncio.create_task(award_points(user_id, reward_type))
 
         return {
             "reply": final_ans,
             "mode": "general",
             "language": target_lang,
-            "route": "slm_direct",
+            "route": "openai_direct",
             "intent": intent_label
         }
     
-    # ===== ROUTE 2: SLM_RAG (Simple medical, RAG + SLM) =====
-    elif route == Route.SLM_RAG:
+    # ===== LEGACY SLM_RAG PATH DISABLED =====
+    elif False:
         # Perform RAG search using TRANSLATED QUERY for better recall
         try:
             # We pass the translated english query to the search function
@@ -602,13 +585,17 @@ async def process_normal_chat_flow(
 
     # ===== ROUTE 3: OPENAI_RAG (Complex medical or default, RAG + GPT-4) =====
     try:
-        final_ans, _kb = await generate_medical_response(
-            prompt=message,
-            target_lang=target_lang,
-            history=history,
-            user_name=user_name,
+        medical_task = asyncio.create_task(
+            generate_medical_response(
+                prompt=message,
+                target_lang=target_lang,
+                history=history,
+                user_name=user_name,
+            )
         )
-        
+        intent_task = asyncio.create_task(generate_intent_label(message, target_lang=target_lang))
+        (final_ans, _kb), intent_label = await asyncio.gather(medical_task, intent_task)
+
         # UNMASK PII IN RESPONSE (Restore "Hi Deepthi")
         sec_manager = get_security_manager()
         final_ans = sec_manager.unmask_pii(final_ans, user_id)
@@ -616,10 +603,7 @@ async def process_normal_chat_flow(
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to generate medical response: {e}")
 
-    try:
-        await save_sakhi_message(user_id, final_ans, target_lang)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to save Sakhi message: {e}")
+    background_tasks.add_task(_safe_save_sakhi_message, user_id, final_ans, target_lang)
 
     # Extract infographic_url and youtube_link if available in kb_results
     infographic_url = None
@@ -654,8 +638,14 @@ async def process_normal_chat_flow(
     # Light cleanup of output
     response_payload["reply"] = guardrails.clean_output(final_ans)
     
-    # Award points asynchronously (MEDICAL = 3 pts for OpenAI RAG)
-    asyncio.create_task(award_points(user_id, RewardType.MEDICAL))
+    best_similarity = 0.0
+    if _kb:
+        best_similarity = max((item.get("similarity", item.get("_fusion_score", 0)) for item in _kb), default=0.0)
+
+    reward_type = classify_for_reward(route="openai_rag", rag_similarity=best_similarity)
+    asyncio.create_task(award_points(user_id, reward_type))
+    if reward_type == RewardType.NEW_QUESTION:
+        asyncio.create_task(store_new_question(user_id, message, best_similarity))
     
     # Safe logging to avoid Unicode errors on Windows console
     try:

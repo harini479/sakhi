@@ -44,7 +44,7 @@ def classify_for_reward(
     └─────────────────────────────────────────────────────────────────┘
     
     Args:
-        route: The routing decision ('slm_direct', 'slm_rag', 'openai_rag')
+        route: The routing decision ('slm_direct', 'openai_direct', 'slm_rag', 'openai_rag')
         rag_similarity: Best similarity score from RAG (0-1), None if no RAG
         is_followup: Whether user clicked a follow-up suggestion
         
@@ -56,7 +56,7 @@ def classify_for_reward(
         return RewardType.FOLLOW_UP  # 2 pts
     
     # Priority 2: Conversational / Small talk (no RAG route)
-    if route == "slm_direct":
+    if route in ("slm_direct", "openai_direct"):
         return RewardType.CONVERSATIONAL  # 1 pt
     
     # Priority 3: Medical routes (SLM_RAG or OPENAI_RAG)

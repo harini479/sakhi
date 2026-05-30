@@ -411,6 +411,38 @@ async def classify_message(message: str) -> Dict[str, Any]:
         "signal": signal
     }
 
+
+async def generate_intent_label(message: str, target_lang: str) -> str:
+    """
+    Generate a short one-line intent label directly with GPT.
+    """
+    system_prompt = (
+        "You are a helpful assistant.\n"
+        "Task: Summarize the user's query into a single short sentence.\n"
+        "Rules:\n"
+        "1. Output exactly one sentence.\n"
+        "2. Use the requested target language.\n"
+        "3. Do not add headings, bullets, markdown, or follow-up questions.\n"
+    )
+
+    try:
+        completion = await client.chat.completions.create(
+            model="gpt-4o-mini",
+            messages=[
+                {"role": "system", "content": f"{system_prompt}\nTARGET LANGUAGE: {target_lang.upper()}"},
+                {"role": "user", "content": message},
+            ],
+            temperature=0.0,
+            max_tokens=60,
+        )
+        intent_text = completion.choices[0].message.content.strip()
+        intent_text = re.sub(r'(?i)\n\s*follow\s*-?\s*ups\s*:.*$', '', intent_text, flags=re.DOTALL).strip()
+        intent_text = re.sub(r'(?i)follow\s*-?\s*ups?.*', '', intent_text).strip()
+        return intent_text or "Here is the information you requested."
+    except Exception as e:
+        print(f"Intent label error: {e}")
+        return "Here is the information you requested."
+
 async def generate_smalltalk_response(
     prompt: str,
     target_lang: str,
@@ -573,11 +605,9 @@ async def generate_followup_answers_payload(
     { question, reply, mode, language, youtube_link, infographic_url, route, intent }
     """
     import asyncio
-    from modules.slm_client import get_slm_client
     from modules.text_utils import extract_followup_questions
     from modules.guardrails import get_guardrails
 
-    slm = get_slm_client()
     guards = get_guardrails()
 
     # Clean question text (strip numbering / markdown bold markers)
@@ -600,7 +630,7 @@ async def generate_followup_answers_payload(
             )
         )
         intent_tasks.append(
-            slm.generate_intent_label(clean_q, language=target_lang)
+            generate_intent_label(clean_q, target_lang=target_lang)
         )
 
     # Run ALL tasks in parallel (answers + intents)
