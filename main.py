@@ -268,6 +268,57 @@ async def _safe_save_sakhi_message(user_id: str, message: str, language: str) ->
         print(f"Failed to save Sakhi message in background: {e}")
 
 
+async def _push_initial_question_reply(
+    user_id: str,
+    initial_question: str,
+    language: str,
+) -> None:
+    import httpx
+    from datetime import datetime
+
+    callback_url = os.getenv("MIDDLEWARE_CALLBACK_URL")
+    if not callback_url:
+        print("Initial buffered question replay skipped: MIDDLEWARE_CALLBACK_URL is not set")
+        return
+
+    try:
+        print(f"Initial buffered question replay scheduled for user {user_id}")
+        await asyncio.sleep(2.0)
+
+        user = await get_user_profile(user_id)
+        if not user:
+            print(f"Initial buffered question replay skipped: user {user_id} not found")
+            return
+
+        bg = BackgroundTasks()
+        response_payload = await process_normal_chat_flow(
+            user_id=user_id,
+            message=initial_question,
+            language=language,
+            user=user,
+            background_tasks=bg,
+        )
+
+        for task in bg.tasks:
+            await task()
+
+        final_payload = {
+            "user_id": user_id,
+            "data_type": "initial_question_answer",
+            "timestamp": datetime.utcnow().isoformat(),
+            "payload": response_payload,
+            "language": response_payload.get("language", language),
+        }
+
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            print(f"Pushing initial buffered question reply to {callback_url} for user {user_id}")
+            resp = await client.post(callback_url, json=final_payload)
+            resp.raise_for_status()
+            print(f"Initial buffered question reply delivered successfully (Status: {resp.status_code})")
+    except Exception as e:
+        print(f"Failed to process initial buffered question: {e}")
+
+
 async def _finalize_visible_reply(user_id: str, text: str, fallback_name: str | None = None) -> str:
     """
     Convert any leaked masking tokens back to user-visible text before responding.
@@ -804,6 +855,18 @@ async def sakhi_chat(req: ChatRequest, background_tasks: BackgroundTasks):
         extracted_name = await extract_name_from_onboarding(msg)
         if extracted_name:
             await update_user_profile(user_id, {"name": extracted_name})
+            context = await get_user_context(user_id)
+            initial_question = context.get("initial_question")
+
+            if initial_question:
+                await update_user_context(user_id, {"initial_question": None})
+                asyncio.create_task(
+                    _push_initial_question_reply,
+                    user_id,
+                    initial_question,
+                    req.language,
+                )
+
             return {
                 "reply": ONBOARDING_COMPLETE_REPLY,
                 "mode": "onboarding_complete",
