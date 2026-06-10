@@ -861,10 +861,11 @@ async def sakhi_chat(req: ChatRequest, background_tasks: BackgroundTasks):
             if initial_question:
                 await update_user_context(user_id, {"initial_question": None})
                 asyncio.create_task(
-                    _push_initial_question_reply,
-                    user_id,
-                    initial_question,
-                    req.language,
+                    _push_initial_question_reply(
+                        user_id,
+                        initial_question,
+                        req.language,
+                    )
                 )
 
             return {
