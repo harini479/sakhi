@@ -467,6 +467,12 @@ async def process_normal_chat_flow(
     user: dict,
     background_tasks: BackgroundTasks
 ) -> dict:
+    # --- ZIP CODE EXTRACTION ---
+    zip_match = re.search(r'\b\d{6}\b', message)
+    if zip_match:
+        extracted_zip = zip_match.group(0)
+        await update_user_context(user_id, {"zip_code": extracted_zip})
+
     # ===== GUARDRAILS: Detect Intent & Handle Out-of-Scope =====
     # Check if user is asking about off-topic things (sports, movies, etc.)
     redirect_response = guardrails.get_redirect_for_out_of_scope(message)
@@ -483,13 +489,17 @@ async def process_normal_chat_flow(
 
     asyncio.create_task(_safe_save_user_message(user_id, message, language))
 
+    # Conversation history for both context and RAG modes
+    history = await get_last_messages(user_id, limit=5)
+
     try:
-        classification = await classify_message(message)
+        classification = await classify_message(message, history)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed during initial processing: {e}")
 
     detected_lang = classification.get("language", "en").lower()
     signal = classification.get("signal", "NO")
+    specialty = classification.get("specialty", "General")
 
     if detected_lang == "tinglish":
         target_lang = "Tinglish"   # respond in Tinglish
@@ -505,8 +515,46 @@ async def process_normal_chat_flow(
 
     print(f"DEBUG: Final user_name passed to LLM: '{user_name}'")
 
-    # Conversation history for both modes
-    history = await get_last_messages(user_id, limit=5)
+    # ===== HOSPITAL SEARCH =====
+    if signal == "HOSPITAL_SEARCH":
+        current_context = await get_user_context(user_id)
+        zip_code = current_context.get("zip_code")
+        
+        if zip_code:
+            search_query = f"{specialty}+hospitals" if specialty and specialty.lower() != "general" else "hospitals"
+            map_url = f"https://www.google.com/maps/search/{search_query}+near+{zip_code}"
+            
+            reply_text = f"Here are the {specialty} hospitals near you: {map_url}" if specialty and specialty.lower() != "general" else f"Here are the hospitals near you: {map_url}"
+            if target_lang == "Telugu":
+                reply_text = f"మీకు సమీపంలోని హాస్పిటల్స్ ఇక్కడ ఉన్నాయి: {map_url}"
+            elif target_lang == "Tinglish":
+                reply_text = f"Meeku daggara lo unna hospitals ivi: {map_url}"
+            
+            background_tasks.add_task(_safe_save_sakhi_message, user_id, reply_text, target_lang)
+            return {
+                "reply": reply_text,
+                "mode": "general",
+                "language": target_lang,
+                "route": "hospital_search",
+                "intent": "hospital search",
+                "specialty": specialty,
+                "zip_code": zip_code
+            }
+        else:
+            reply_text = "Could you please provide your 6-digit pincode so I can find hospitals near you?"
+            if target_lang == "Telugu":
+                reply_text = "దయచేసి మీ 6-అంకెల పిన్‌కోడ్‌ను ఇవ్వండి, తద్వారా నేను మీకు సమీపంలోని హాస్పిటల్స్‌ను కనుగొనగలను."
+            elif target_lang == "Tinglish":
+                reply_text = "Dhayachesi mee 6-digit pincode ivvandi, appudu nenu meeku daggara lo unna hospitals ni vetukuthanu."
+                
+            background_tasks.add_task(_safe_save_sakhi_message, user_id, reply_text, target_lang)
+            return {
+                "reply": reply_text,
+                "mode": "general",
+                "language": target_lang,
+                "route": "hospital_search",
+                "intent": "ask pincode"
+            }
 
     # ===== GPT DIRECT (Small talk, no SLM) =====
     if signal == "SMALLTALK":

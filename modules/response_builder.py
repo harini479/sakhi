@@ -70,9 +70,13 @@ Your job is to classify the user's message intent and detect the language.
 1. "MEDICAL": User is asking about IVF, pregnancy, periods, fertility, symptoms, costs, or medical procedures.
 2. "SMALLTALK": User is greeting (Hi, Hello), asking "How are you?", or general chat.
 3. "OUT_OF_SCOPE": User is asking about unrelated topics (Cricket, Movies, Politics).
+4. "HOSPITAL_SEARCH": User is asking for nearby hospitals, clinics, doctors, or locations based on their area/pincode.
+
+3. Specialty (Context-Aware):
+If the signal is "HOSPITAL_SEARCH", analyze the user's message AND the conversation history (if provided) to infer the medical specialty or reason they need a doctor (e.g., "IVF", "Maternity", "PCOS", "General"). If no specific reason can be inferred, default to "General".
 
 Return ONLY a JSON object:
-{"signal": "MEDICAL" | "SMALLTALK" | "OUT_OF_SCOPE", "language": "English" | "Telugu" | "Tinglish" | "Hindi"}
+{"signal": "MEDICAL" | "SMALLTALK" | "OUT_OF_SCOPE" | "HOSPITAL_SEARCH", "language": "English" | "Telugu" | "Tinglish" | "Hindi", "specialty": "Specialty Name or General"}
 """
 
 # =============================================================================
@@ -463,16 +467,24 @@ async def _ensure_followup_questions(
 # PUBLIC FUNCTIONS
 # =============================================================================
 
-async def classify_message(message: str) -> Dict[str, Any]:
+async def classify_message(message: str, history: List[Dict[str, Any]] = None) -> Dict[str, Any]:
     """
     1. Deterministically detect language.
-    2. Use LLM to detect signal (intent).
-    Returns: {"language": str, "signal": str}
+    2. Use LLM to detect signal (intent) and specialty if applicable.
+    Returns: {"language": str, "signal": str, "specialty": str}
     """
     
     # Default fallback
     detected_lang = detect_language(message)
     signal = "SMALLTALK"
+    
+    # Build context string
+    context_str = ""
+    if history:
+        context_str = "Conversation History:\n" + "\n".join([
+            f"{'User' if m.get('message_type') == 'user' else 'Sakhi'}: {m.get('message_text', '')}"
+            for m in reversed(history)
+        ]) + "\n\n"
 
     # Use LLM for both Signal and Language detection
     try:
@@ -480,7 +492,7 @@ async def classify_message(message: str) -> Dict[str, Any]:
             model="gpt-4o-mini",
             messages=[
                 {"role": "system", "content": CLASSIFIER_SYS_PROMPT},
-                {"role": "user", "content": message},
+                {"role": "user", "content": context_str + "User message: " + message},
             ],
             temperature=0.0, # Deterministic classification
             response_format={"type": "json_object"}
