@@ -9,9 +9,17 @@ _api_key = os.getenv("OPENAI_API_KEY")
 if not _api_key:
     raise Exception("OPENAI_API_KEY missing")
 
-client = OpenAI(api_key=_api_key)
-async_client = AsyncOpenAI(api_key=_api_key)
+import httpx
+_openai_embed_http = httpx.AsyncClient(
+    limits=httpx.Limits(max_keepalive_connections=50, max_connections=200),
+    timeout=httpx.Timeout(30.0, connect=5.0),
+)
 
+client = OpenAI(api_key=_api_key)
+async_client = AsyncOpenAI(
+    api_key=_api_key,
+    http_client=_openai_embed_http,
+)
 
 def generate_embedding(text: str):
     """

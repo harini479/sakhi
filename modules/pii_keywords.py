@@ -31,3 +31,18 @@ MEDICAL_KEYWORDS = [
     "pain", "cramp", "nausea", "vomiting", "headache", "bloating", "swelling",
     "weight gain", "weight loss", "hair fall", "acne"
 ]
+
+import re
+
+# Pre-compiled single-pass regex for detection (used by security.py)
+_SORTED_KEYWORDS = sorted(MEDICAL_KEYWORDS, key=len, reverse=True)
+MEDICAL_KEYWORDS_PATTERN = re.compile(
+    r"\b(" + "|".join(re.escape(w) for w in _SORTED_KEYWORDS) + r")\b",
+    re.IGNORECASE,
+)
+
+# Individual pre-compiled patterns for substitution (keyed by keyword)
+MEDICAL_KEYWORD_PATTERNS = {
+    word: re.compile(r"\b" + re.escape(word) + r"\b", re.IGNORECASE)
+    for word in _SORTED_KEYWORDS
+}

@@ -111,11 +111,25 @@ import httpx
 _async_http_client: Optional[httpx.AsyncClient] = None
 
 
+import os
+
+MAX_KEEPALIVE_CONNECTIONS = int(os.getenv("HTTPX_MAX_KEEPALIVE", "200"))
+MAX_CONNECTIONS = int(os.getenv("HTTPX_MAX_CONNECTIONS", "2000"))
+
+_POOL_LIMITS = httpx.Limits(
+    max_keepalive_connections=MAX_KEEPALIVE_CONNECTIONS,
+    max_connections=MAX_CONNECTIONS,
+    keepalive_expiry=30,
+)
+
 def _get_async_client() -> httpx.AsyncClient:
     """Get or create the module-level async HTTP client."""
     global _async_http_client
     if _async_http_client is None or _async_http_client.is_closed:
-        _async_http_client = httpx.AsyncClient(timeout=30.0)
+        _async_http_client = httpx.AsyncClient(
+            timeout=httpx.Timeout(30.0, connect=5.0),
+            limits=_POOL_LIMITS,
+        )
     return _async_http_client
 
 

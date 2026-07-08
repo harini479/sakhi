@@ -16,5 +16,17 @@ services:
       retries: 3
       start_period: 40s
     volumes:
-      # Optional: mount logs directory if needed
       - ./logs:/app/logs
+
+  redis:
+    image: redis:7-alpine
+    container_name: sakhi-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    restart: unless-stopped
+    command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru
+
+volumes:
+  redis_data:

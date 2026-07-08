@@ -12,7 +12,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 
-from modules.pii_keywords import MEDICAL_KEYWORDS
+from modules.pii_keywords import MEDICAL_KEYWORDS_PATTERN, MEDICAL_KEYWORD_PATTERNS, _SORTED_KEYWORDS
 from supabase_client import async_supabase_insert, async_supabase_select, async_supabase_update
 
 
@@ -244,9 +244,11 @@ class SecurityManager:
         return result
 
     async def _mask_medical_async(self, text: str) -> str:
+        if not MEDICAL_KEYWORDS_PATTERN.search(text):
+            return text  # fast exit for non-medical messages
         masked = text
-        for word in sorted(MEDICAL_KEYWORDS, key=len, reverse=True):
-            pattern = re.compile(r"\b" + re.escape(word) + r"\b", re.IGNORECASE)
+        for word in _SORTED_KEYWORDS:
+            pattern = MEDICAL_KEYWORD_PATTERNS[word]
             if not pattern.search(masked):
                 continue
             token = await self._get_or_create_global_token_async(word)
@@ -254,9 +256,11 @@ class SecurityManager:
         return masked
 
     def _mask_medical_cached(self, text: str) -> str:
+        if not MEDICAL_KEYWORDS_PATTERN.search(text):
+            return text
         masked = text
-        for word in sorted(MEDICAL_KEYWORDS, key=len, reverse=True):
-            pattern = re.compile(r"\b" + re.escape(word) + r"\b", re.IGNORECASE)
+        for word in _SORTED_KEYWORDS:
+            pattern = MEDICAL_KEYWORD_PATTERNS[word]
             if not pattern.search(masked):
                 continue
             token = self.med_token_cache.get(hash_val(word))

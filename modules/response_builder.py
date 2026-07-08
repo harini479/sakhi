@@ -14,6 +14,7 @@ from modules.text_utils import (
     truncate_response,
 )
 from modules.hybrid_search import hybrid_search_query, format_hybrid_context
+from modules.concurrency import guarded_llm_call
 
 # Load env variables (ensure .env is loaded)
 load_dotenv()
@@ -22,8 +23,17 @@ _api_key = os.getenv("OPENAI_API_KEY")
 if not _api_key:
     raise Exception("OPENAI_API_KEY missing")
 
-client = AsyncOpenAI(api_key=_api_key)
+import httpx
 
+_openai_http_client = httpx.AsyncClient(
+    limits=httpx.Limits(max_keepalive_connections=100, max_connections=500),
+    timeout=httpx.Timeout(60.0, connect=5.0),
+)
+
+client = AsyncOpenAI(
+    api_key=_api_key,
+    http_client=_openai_http_client,
+)
 # =============================================================================
 # CONSTANTS & PROMPTS
 # =============================================================================
@@ -188,7 +198,7 @@ async def force_rewrite_to_tinglish(text: str, user_name: Optional[str] = None) 
          system_prompt_body += "9. The user's name is UNKNOWN. Do NOT use any name or title (like Ma'am/Sir/Aayi). Just start the sentence.\n"
 
     try:
-        completion = await client.chat.completions.create(
+        completion = await guarded_llm_call(client.chat.completions.create(
             model="gpt-4o-mini",
             messages=[
                 {"role": "system", "content": system_prompt_body},
@@ -196,7 +206,7 @@ async def force_rewrite_to_tinglish(text: str, user_name: Optional[str] = None) 
             ],
             temperature=0.2,
             max_tokens=1024
-        )
+        ))
         rewritten_body = completion.choices[0].message.content.strip()
         
         # Regex cleanup for common hallucinations
@@ -299,7 +309,7 @@ async def force_rewrite_to_telugu(text: str, user_name: Optional[str] = None) ->
          system_prompt_body += f"5. Greeting: Start with 'హాయ్ {user_name},'. Do NOT translate the name (keep it if simple, or transliterate).\n"
 
     try:
-        completion_body = await client.chat.completions.create(
+        completion_body = await guarded_llm_call(client.chat.completions.create(
             model="gpt-4o-mini",
             messages=[
                 {"role": "system", "content": system_prompt_body},
@@ -307,7 +317,7 @@ async def force_rewrite_to_telugu(text: str, user_name: Optional[str] = None) ->
             ],
             temperature=0.4,
             max_tokens=800
-        )
+        ))
         rewritten_body = completion_body.choices[0].message.content.strip()
     except Exception as e:
         print(f"Error re-writing Telugu body: {e}")
@@ -408,7 +418,7 @@ async def _generate_missing_followups(
     )
 
     try:
-        completion = await client.chat.completions.create(
+        completion = await guarded_llm_call(client.chat.completions.create(
             model="gpt-4o-mini",
             messages=[
                 {"role": "system", "content": system_prompt},
@@ -416,7 +426,7 @@ async def _generate_missing_followups(
             ],
             temperature=0.3,
             max_tokens=160,
-        )
+        ))
         raw_text = completion.choices[0].message.content.strip()
         generated = []
         for line in raw_text.splitlines():
@@ -488,7 +498,7 @@ async def classify_message(message: str, history: List[Dict[str, Any]] = None) -
 
     # Use LLM for both Signal and Language detection
     try:
-        completion = await client.chat.completions.create(
+        completion = await guarded_llm_call(client.chat.completions.create(
             model="gpt-4o-mini",
             messages=[
                 {"role": "system", "content": CLASSIFIER_SYS_PROMPT},
@@ -496,7 +506,7 @@ async def classify_message(message: str, history: List[Dict[str, Any]] = None) -
             ],
             temperature=0.0, # Deterministic classification
             response_format={"type": "json_object"}
-        )
+        ))
         import json
         data = json.loads(completion.choices[0].message.content)
         signal = data.get("signal", "SMALLTALK")
@@ -533,7 +543,7 @@ async def generate_intent_label(message: str, target_lang: str) -> str:
     )
 
     try:
-        completion = await client.chat.completions.create(
+        completion = await guarded_llm_call(client.chat.completions.create(
             model="gpt-4o-mini",
             messages=[
                 {"role": "system", "content": f"{system_prompt}\nTARGET LANGUAGE: {target_lang.upper()}"},
@@ -541,7 +551,7 @@ async def generate_intent_label(message: str, target_lang: str) -> str:
             ],
             temperature=0.0,
             max_tokens=60,
-        )
+        ))
         intent_text = completion.choices[0].message.content.strip()
         intent_text = re.sub(r'(?i)\n\s*follow\s*-?\s*ups\s*:.*$', '', intent_text, flags=re.DOTALL).strip()
         intent_text = re.sub(r'(?i)follow\s*-?\s*ups?.*', '', intent_text).strip()
@@ -580,14 +590,14 @@ async def generate_smalltalk_response(
     )
 
     try:
-        completion = await client.chat.completions.create(
+        completion = await guarded_llm_call(client.chat.completions.create(
             model="gpt-4o-mini",
             messages=[
                 {"role": "system", "content": system_content},
                 {"role": "user", "content": prompt},
             ],
             temperature=0.4,
-        )
+        ))
         response_text = completion.choices[0].message.content.strip()
         
         # Truncate and strip trailing whitespace/newlines
@@ -669,14 +679,14 @@ async def generate_medical_response(
     # 3. LLM Generation
     try:
         t_llm_s = time.time()
-        completion = await client.chat.completions.create(
+        completion = await guarded_llm_call(client.chat.completions.create(
             model="gpt-4o-mini",
             messages=[
                 {"role": "system", "content": system_content},
                 {"role": "user", "content": prompt},
             ],
             temperature=0.4, 
-        )
+        ))
         response_text = completion.choices[0].message.content.strip()
         t_llm_e = time.time()
         

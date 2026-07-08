@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sakhi Chat - Test UI</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="chat-container">
+        <!-- Header -->
+        <header class="chat-header">
+            <div class="header-left">
+                <div class="avatar">
+                    <img src="https://cdn-icons-png.flaticon.com/512/4712/4712038.png" alt="Bot Avatar">
+                </div>
+                <div class="header-info">
+                    <h2>Sakhi Bot</h2>
+                    <span>🟢 Online · 🧪 TEST MODE</span>
+                </div>
+            </div>
+            <div class="header-right">
+                <button class="menu-btn">⋮</button>
+            </div>
+        </header>
+
+        <!-- Chat Area -->
+        <div class="chat-area" id="chat-area">
+            <div class="date-badge">Today</div>
+            
+            <div class="message bot">
+                <div class="bubble">
+                    Hello! I'm Sakhi, your AI companion. I can help with information about reproductive health, or help you find a nearby hospital. How can I help you today?
+                    <div class="timestamp">Now</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Typing Indicator -->
+        <div class="typing-indicator" id="typing-indicator" style="display: none;">
+            <div class="bubble bot">
+                <div class="dots">
+                    <span></span><span></span><span></span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Input Area -->
+        <footer class="chat-input-area">
+            <input type="text" id="message-input" placeholder="Type a message..." autocomplete="off" autofocus>
+            <button id="send-btn" class="send-btn">
+                <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
+                    <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"></path>
+                </svg>
+            </button>
+        </footer>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
