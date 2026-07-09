@@ -1,4 +1,6 @@
 # modules/user_profile.py
+import logging
+logger = logging.getLogger(__name__)
 import re
 
 from supabase_client import (
@@ -7,6 +9,9 @@ from supabase_client import (
     async_supabase_select,
     async_supabase_update,
 )
+from passlib.context import CryptContext
+
+pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 
 def _normalize_phone(phone: str | None) -> str | None:
@@ -42,9 +47,7 @@ async def create_user(
         "name": name,
         "email": email,
         "phone_number": norm_phone,
-        # Store as password_hash column expected by Supabase schema.
-        # (Consider hashing before storing in production.)
-        "password_hash": password,
+        "password_hash": pwd_context.hash(password),
         "role": role,
         "preferred_language": preferred_language,
         "relation_to_patient": relation,
@@ -155,7 +158,7 @@ async def get_user_context(user_id: str) -> dict:
                 return {}
             return val
     except Exception as e:
-        print(f"Error fetching user context: {e}")
+        logger.error(f"Error fetching user context: {e}")
         return {}
     return {}
 
@@ -200,9 +203,9 @@ async def login_user(email: str, password: str):
     user = rows[0]
     
     # Check password
-    stored_password = user.get("password_hash")
+    stored_password_hash = user.get("password_hash")
     
-    if stored_password != password:
+    if not stored_password_hash or not pwd_context.verify(password, stored_password_hash):
         return None
     
     # Authentication successful

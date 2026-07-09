@@ -1,3 +1,5 @@
+import logging
+logger = logging.getLogger(__name__)
 import os
 import re
 from typing import List, Dict, Optional, Tuple, Any
@@ -213,7 +215,7 @@ async def force_rewrite_to_tinglish(text: str, user_name: Optional[str] = None) 
         rewritten_body = re.sub(r'(?i)\b(aam|aayi|avunu)\b[,.]*', '', rewritten_body).strip()
         
     except Exception as e:
-        print(f"Error re-writing body: {e}")
+        logger.error(f"Error re-writing body: {e}")
         rewritten_body = main_body
 
 
@@ -263,7 +265,7 @@ async def force_rewrite_to_tinglish(text: str, user_name: Optional[str] = None) 
             rewritten_followups = f"\n\n Follow ups :\n{raw_fu}"
             
         except Exception as e:
-            print(f"Error re-writing follow-ups: {e}")
+            logger.error(f"Error re-writing follow-ups: {e}")
             rewritten_followups = f"\n\n Follow ups :\n{follow_ups_content}"
 
     # 4. COMBINE
@@ -320,7 +322,7 @@ async def force_rewrite_to_telugu(text: str, user_name: Optional[str] = None) ->
         ))
         rewritten_body = completion_body.choices[0].message.content.strip()
     except Exception as e:
-        print(f"Error re-writing Telugu body: {e}")
+        logger.error(f"Error re-writing Telugu body: {e}")
         rewritten_body = main_body
 
     # 3. PROCESS FOLLOW-UPS
@@ -350,7 +352,7 @@ async def force_rewrite_to_telugu(text: str, user_name: Optional[str] = None) ->
             rewritten_followups = f"\n\n Follow ups :\n{raw_fu}"
             
         except Exception as e:
-            print(f"Error re-writing Telugu follow-ups: {e}")
+            logger.error(f"Error re-writing Telugu follow-ups: {e}")
             rewritten_followups = f"\n\n Follow ups :\n{follow_ups_content}"
 
     return (rewritten_body + rewritten_followups).rstrip()
@@ -436,7 +438,7 @@ async def _generate_missing_followups(
         merged = existing_questions + generated
         return merged[:3]
     except Exception as e:
-        print(f"Missing follow-up generation error: {e}")
+        logger.error(f"Missing follow-up generation error: {e}")
         fallback = existing_questions + [
             "What should I watch out for next?",
             "When should I talk to a doctor about this?",
@@ -520,7 +522,7 @@ async def classify_message(message: str, history: List[Dict[str, Any]] = None) -
                 detected_lang = "tinglish"
                 
     except Exception as e:
-        print(f"Classification error: {e}")
+        logger.error(f"Classification error: {e}")
         signal = "SMALLTALK" # Fail safe
 
     return {
@@ -557,7 +559,7 @@ async def generate_intent_label(message: str, target_lang: str) -> str:
         intent_text = re.sub(r'(?i)follow\s*-?\s*ups?.*', '', intent_text).strip()
         return intent_text or "Here is the information you requested."
     except Exception as e:
-        print(f"Intent label error: {e}")
+        logger.error(f"Intent label error: {e}")
         return "Here is the information you requested."
 
 async def generate_smalltalk_response(
@@ -611,7 +613,7 @@ async def generate_smalltalk_response(
         return response_text
 
     except Exception as e:
-        print(f"Smalltalk gen error: {e}")
+        logger.error(f"Smalltalk gen error: {e}")
         return "I am sorry, I am having trouble thinking right now."
 
 async def generate_medical_response(
@@ -710,12 +712,12 @@ async def generate_medical_response(
                  )
         t_lang_e = time.time()
         
-        print(f"[TIMING] Medical RAG: {t_rag_e - t_rag_s:.2f}s | LLM Generation: {t_llm_e - t_llm_s:.2f}s | Translation: {t_lang_e - t_lang_s:.2f}s | Total Med_Gen: {time.time() - t_total_s:.2f}s", flush=True)
+        logger.info(f"[TIMING] Medical RAG: {t_rag_e - t_rag_s:.2f}s | LLM Generation: {t_llm_e - t_llm_s:.2f}s | Translation: {t_lang_e - t_lang_s:.2f}s | Total Med_Gen: {time.time() - t_total_s:.2f}s", flush=True)
             
         return response_text, kb_results
 
     except Exception as e:
-        print(f"Medical gen error: {e}")
+        logger.error(f"Medical gen error: {e}")
         return "I encountered an error processing your medical query.", []
 
 
@@ -782,7 +784,7 @@ async def generate_followup_answers_payload(
         # --- Answer + KB results ---
         kb_results = []
         if isinstance(ans_res, Exception):
-            print(f"Error generating follow-up answer for '{question_text}': {ans_res}")
+            logger.error(f"Error generating follow-up answer for '{question_text}': {ans_res}")
             answer_text = "Sorry, I could not generate an answer right now."
         else:
             answer_text, kb_results = ans_res
@@ -851,9 +853,9 @@ async def process_background_followups(
         return
 
     try:
-        print(f"⏳ Background: Generating answers for {len(follow_up_questions)} follow-up questions...")
+        logger.info(f"⏳ Background: Generating answers for {len(follow_up_questions)} follow-up questions...")
     except UnicodeEncodeError:
-        print(f"Background: Generating answers for {len(follow_up_questions)} follow-up questions...")
+        logger.info(f"Background: Generating answers for {len(follow_up_questions)} follow-up questions...")
     
     try:
         # 1. Generate Answers
@@ -878,19 +880,19 @@ async def process_background_followups(
         # 3. Push to Middleware
         async with httpx.AsyncClient(timeout=30.0) as client:
             try:
-                print(f"🚀 Pushing follow-up answers to {callback_url}...")
+                logger.info(f"🚀 Pushing follow-up answers to {callback_url}...")
             except UnicodeEncodeError:
-                print(f"Pushing follow-up answers to {callback_url}...")
+                logger.info(f"Pushing follow-up answers to {callback_url}...")
             resp = await client.post(callback_url, json=final_payload)
             resp.raise_for_status()
             try:
-                print(f"✅ Follow-up answers delivered successfully (Status: {resp.status_code})")
+                logger.info(f"✅ Follow-up answers delivered successfully (Status: {resp.status_code})")
             except UnicodeEncodeError:
-                print(f"Follow-up answers delivered successfully (Status: {resp.status_code})")
+                logger.info(f"Follow-up answers delivered successfully (Status: {resp.status_code})")
             
     except Exception as e:
         try:
-            print(f"❌ Failed to process background follow-ups: {e}")
+            logger.error(f"❌ Failed to process background follow-ups: {e}")
         except UnicodeEncodeError:
-            print(f"Failed to process background follow-ups: {e}")
+            logger.error(f"Failed to process background follow-ups: {e}")
 

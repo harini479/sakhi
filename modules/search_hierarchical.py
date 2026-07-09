@@ -1,3 +1,5 @@
+import logging
+logger = logging.getLogger(__name__)
 from typing import List, Dict, Any, Tuple
 
 from supabase_client import async_supabase_rpc
@@ -14,7 +16,7 @@ async def hierarchical_rag_query(user_question: str, match_threshold: float = 0.
     Returns:
         Tuple of (results_list, best_similarity_score)
     """
-    print(f"Querying: {user_question}...")
+    logger.info(f"Querying: {user_question}...")
     
     # 1. Embed user query
     query_vector = await async_generate_embedding(user_question)
@@ -36,7 +38,7 @@ async def hierarchical_rag_query(user_question: str, match_threshold: float = 0.
                 item["source_type"] = "DOCUMENT"
                 merged_results.append(item)
     except Exception as e:
-        print(f"Hierarchical search failed: {e}")
+        logger.error(f"Hierarchical search failed: {e}")
 
     # B. Search FAQ (For YouTube Link)
     # We only need the top match to find a relevant video
@@ -59,7 +61,7 @@ async def hierarchical_rag_query(user_question: str, match_threshold: float = 0.
                     
                     merged_results.append(item)
     except Exception as e:
-        print(f"FAQ search failed: {e}")
+        logger.error(f"FAQ search failed: {e}")
     
     # Calculate best similarity score for reward system
     best_similarity = max((r.get("similarity", 0) for r in merged_results), default=0.0)
@@ -128,4 +130,4 @@ if __name__ == "__main__":
     
     with open("debug_output.txt", "w", encoding="utf-8") as f:
         f.write(context)
-    print("Results written to debug_output.txt")
+    logger.info("Results written to debug_output.txt")

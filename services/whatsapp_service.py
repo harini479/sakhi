@@ -1,11 +1,13 @@
+import logging
+logger = logging.getLogger(__name__)
 import os
 import httpx
 from typing import Any
 
 async def send_message_via_node(phone: str, message: Any = None, media_url: str = None, template_name: str = None):
     # Sends message back to whatsapp_chatbot's internal API
-    node_url = "http://localhost:3000/v1/send-message"
-    secret = os.getenv("INTERNAL_API_SECRET", "supersecret123") # Need to match .env
+    node_url = os.getenv("NODE_SERVICE_URL", "http://localhost:3000") + "/v1/send-message"
+    secret = os.getenv("INTERNAL_API_SECRET") # Need to match .env
     
     payload = {
         "phone": phone
@@ -25,4 +27,4 @@ async def send_message_via_node(phone: str, message: Any = None, media_url: str 
                 headers={"x-internal-secret": secret}
             )
     except Exception as e:
-        print(f"Failed to call Node.js /v1/send-message: {e}")
+        logger.error(f"Failed to call Node.js /v1/send-message: {e}")

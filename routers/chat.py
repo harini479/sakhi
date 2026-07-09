@@ -1,3 +1,5 @@
+import logging
+logger = logging.getLogger(__name__)
 import uuid
 import json
 import asyncio
@@ -72,7 +74,7 @@ async def sakhi_chat(req: ChatRequest, background_tasks: BackgroundTasks, reques
     current_gender = True
     current_location = True
 
-    print(f"DEBUG: User={user_id}, Name={current_name}")
+    logger.info(f"DEBUG: User={user_id}, Name={current_name}")
 
     msg = req.message.strip()
 
@@ -264,10 +266,10 @@ async def sakhi_chat(req: ChatRequest, background_tasks: BackgroundTasks, reques
         if msg.lower() == "/newlead" or (chat_state.get("lead_flow") and chat_state["lead_flow"].get("step")):
              return await handle_lead_flow(user_id, msg, user)
     except Exception as e:
-        print(f"❌ ERROR in Lead Flow: {e}")
+        logger.error(f"❌ ERROR in Lead Flow: {e}")
         # Improve error visibility - likely DB schema missing
         if "sakhi_chat_states" in str(e):
-             print("⚠️ HINT: Did you run setup_leads_strict.sql? The 'sakhi_chat_states' table might be missing.")
+             logger.info("⚠️ HINT: Did you run setup_leads_strict.sql? The 'sakhi_chat_states' table might be missing.")
         pass
 
     # 2.2 Normal Chat Flow (Enqueue to ARQ)

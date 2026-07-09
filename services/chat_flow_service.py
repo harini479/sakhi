@@ -1,3 +1,5 @@
+import logging
+logger = logging.getLogger(__name__)
 import asyncio
 import re
 import httpx
@@ -30,13 +32,13 @@ async def _safe_save_user_message(user_id: str, message: str, language: str) -> 
     try:
         await save_user_message(user_id, message, language)
     except Exception as e:
-        print(f"Failed to save user message in background: {e}")
+        logger.error(f"Failed to save user message in background: {e}")
 
 async def _safe_save_sakhi_message(user_id: str, message: str, language: str) -> None:
     try:
         await save_sakhi_message(user_id, message, language)
     except Exception as e:
-        print(f"Failed to save Sakhi message in background: {e}")
+        logger.error(f"Failed to save Sakhi message in background: {e}")
 
 async def _push_initial_question_reply(
     user_id: str,
@@ -45,16 +47,16 @@ async def _push_initial_question_reply(
 ) -> None:
     callback_url = os.getenv("MIDDLEWARE_CALLBACK_URL")
     if not callback_url:
-        print("Initial buffered question replay skipped: MIDDLEWARE_CALLBACK_URL is not set")
+        logger.info("Initial buffered question replay skipped: MIDDLEWARE_CALLBACK_URL is not set")
         return
 
     try:
-        print(f"Initial buffered question replay scheduled for user {user_id}")
+        logger.info(f"Initial buffered question replay scheduled for user {user_id}")
         await asyncio.sleep(2.0)
 
         user = await get_user_profile(user_id)
         if not user:
-            print(f"Initial buffered question replay skipped: user {user_id} not found")
+            logger.info(f"Initial buffered question replay skipped: user {user_id} not found")
             return
 
         bg = BackgroundTasks()
@@ -78,12 +80,12 @@ async def _push_initial_question_reply(
         }
 
         async with httpx.AsyncClient(timeout=30.0) as client:
-            print(f"Pushing initial buffered question reply to {callback_url} for user {user_id}")
+            logger.info(f"Pushing initial buffered question reply to {callback_url} for user {user_id}")
             resp = await client.post(callback_url, json=final_payload)
             resp.raise_for_status()
-            print(f"Initial buffered question reply delivered successfully (Status: {resp.status_code})")
+            logger.info(f"Initial buffered question reply delivered successfully (Status: {resp.status_code})")
     except Exception as e:
-        print(f"Failed to process initial buffered question: {e}")
+        logger.error(f"Failed to process initial buffered question: {e}")
 
 
 async def _finalize_visible_reply(user_id: str, text: str, fallback_name: str | None = None) -> str:
@@ -165,7 +167,7 @@ async def process_normal_chat_flow(
     real_name = user.get("name")
     user_name = real_name.strip() if real_name and real_name.strip() else None
 
-    print(f"DEBUG: Final user_name passed to LLM: '{user_name}'")
+    logger.info(f"DEBUG: Final user_name passed to LLM: '{user_name}'")
 
     # ===== HOSPITAL SEARCH =====
     if signal == "HOSPITAL_SEARCH":
@@ -227,7 +229,7 @@ async def process_normal_chat_flow(
             # HARD ENFORCEMENT: Tinglish check for SLM
             if target_lang.lower() == "tinglish":
                  if contains_telugu_unicode(final_ans) or is_mostly_english(final_ans):
-                     print("⚠️ SLM Validation Failure. Forcing Rewrite.")
+                     logger.error("⚠️ SLM Validation Failure. Forcing Rewrite.")
                      final_ans = await force_rewrite_to_tinglish(final_ans, user_name=real_name)
                      final_ans = await _finalize_visible_reply(user_id, final_ans, fallback_name=real_name)
         except Exception as e:
@@ -319,9 +321,9 @@ async def process_normal_chat_flow(
     
     # Safe logging to avoid Unicode errors on Windows console
     try:
-        print(f"Response Payload: {response_payload}")
+        logger.info(f"Response Payload: {response_payload}")
     except UnicodeEncodeError:
-        print(f"Response Payload sent (contains special characters)")
+        logger.info(f"Response Payload sent (contains special characters)")
         
     # BACKGROUND TASK: Generate answers for follow-ups
     follow_ups = extract_followup_questions(final_ans)

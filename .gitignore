@@ -9,6 +9,7 @@ __pycache__/
 *.pyo
 *.pyd
 
+
 test_lang_flow.py
 test_response_builder.py
 test_tokenization.py
@@ -17,3 +18,7 @@ test_verify_lang.py
 # Test UI
 test_ui/node_modules/
 test_ui/.env
+
+# Local setups & tests
+loadtest/
+sql/

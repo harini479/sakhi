@@ -1,3 +1,5 @@
+import logging
+logger = logging.getLogger(__name__)
 import os
 import time
 import httpx
@@ -9,7 +11,7 @@ CACHE_TTL_MS = 30 * 60 * 1000
 async def geocode_zipcode(zipcode: str) -> Optional[Dict[str, float]]:
     api_key = os.getenv("GOOGLE_PLACES_API_KEY")
     if not api_key:
-        print("GOOGLE_PLACES_API_KEY is missing.")
+        logger.info("GOOGLE_PLACES_API_KEY is missing.")
         return None
 
     try:
@@ -23,7 +25,7 @@ async def geocode_zipcode(zipcode: str) -> Optional[Dict[str, float]]:
                 location = data["results"][0]["geometry"]["location"]
                 return {"lat": location["lat"], "lng": location["lng"]}
     except Exception as e:
-        print(f"Geocoding API error: {e}")
+        logger.error(f"Geocoding API error: {e}")
     return None
 
 async def find_nearby_hospitals(zipcode: str, specialty: str = "General", radius_meters: int = 10000) -> List[Dict[str, Any]]:
@@ -92,7 +94,7 @@ async def find_nearby_hospitals(zipcode: str, specialty: str = "General", radius
             cache[cache_key] = {"timestamp": time.time() * 1000, "data": hospitals}
             return hospitals
     except Exception as e:
-        print(f"Places API error: {e}")
+        logger.error(f"Places API error: {e}")
         return []
 
 async def get_hospital_details(place_id: str) -> Optional[Dict[str, Any]]:
@@ -121,5 +123,5 @@ async def get_hospital_details(place_id: str) -> Optional[Dict[str, Any]]:
                 "url": place.get("googleMapsUri") or f"https://www.google.com/maps/place/?q=place_id:{place_id}"
             }
     except Exception as e:
-        print(f"Place Details API error: {e}")
+        logger.error(f"Place Details API error: {e}")
         return None

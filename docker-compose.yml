@@ -8,6 +8,11 @@ services:
       - "8000:8000"
     env_file:
       - .env
+    environment:
+      - REDIS_URL=redis://redis:6379
+      - OPENAI_BASE_URL=http://host.docker.internal:9999/v1
+    depends_on:
+      - redis
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "python", "-c", "import requests; requests.get('http://localhost:8000/')"]
@@ -15,6 +20,22 @@ services:
       timeout: 10s
       retries: 3
       start_period: 40s
+    volumes:
+      - ./logs:/app/logs
+
+  worker:
+    build: .
+    command: arq worker.WorkerSettings
+    env_file:
+      - .env
+    environment:
+      - REDIS_URL=redis://redis:6379
+      - OPENAI_BASE_URL=http://host.docker.internal:9999/v1
+    depends_on:
+      - redis
+    restart: unless-stopped
+    deploy:
+      replicas: 25
     volumes:
       - ./logs:/app/logs
 

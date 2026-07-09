@@ -1,4 +1,6 @@
 # modules/rag_search.py
+import logging
+logger = logging.getLogger(__name__)
 import os
 from typing import List, Dict
 
@@ -53,7 +55,7 @@ def search_sakhi_kb(text: str, limit: int = 3) -> List[dict]:
 
     merged.sort(key=lambda r: r.get("similarity", 0), reverse=True)
     top = merged[:limit]
-    print(f"RAG: Found {len(top)} merged results")
+    logger.info(f"RAG: Found {len(top)} merged results")
     return top
 
 

@@ -1,3 +1,5 @@
+import logging
+logger = logging.getLogger(__name__)
 import os
 import re
 from openai import AsyncOpenAI
@@ -106,7 +108,7 @@ async def extract_name_from_onboarding(message: str) -> str | None:
             return None
         return result
     except Exception as e:
-        print(f"Error in extract_name_from_onboarding: {e}")
+        logger.error(f"Error in extract_name_from_onboarding: {e}")
         return cleaned if len(cleaned.split()) <= 2 else None
 
 async def extract_gender_from_onboarding(message: str) -> str | None:
@@ -142,7 +144,7 @@ async def extract_gender_from_onboarding(message: str) -> str | None:
             return result
         return None
     except Exception as e:
-        print(f"Error in extract_gender_from_onboarding: {e}")
+        logger.error(f"Error in extract_gender_from_onboarding: {e}")
         # Only fallback to simple parsing if the message is very short (likely just a direct answer)
         if len(cleaned.split()) <= 3:
             lower = cleaned.lower()
@@ -186,5 +188,5 @@ async def extract_location_from_onboarding(message: str) -> str | None:
             return None
         return result
     except Exception as e:
-        print(f"Error in extract_location_from_onboarding: {e}")
+        logger.error(f"Error in extract_location_from_onboarding: {e}")
         return cleaned if len(cleaned.split()) <= 2 else None

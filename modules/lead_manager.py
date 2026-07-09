@@ -1,4 +1,6 @@
 # modules/lead_manager.py
+import logging
+logger = logging.getLogger(__name__)
 from datetime import datetime
 from typing import Dict, Any, Optional
 
@@ -23,7 +25,7 @@ async def _get_chat_state(user_id: str) -> dict:
                 return {}
             return val
     except Exception as e:
-        print(f"Error fetching chat state: {e}")
+        logger.error(f"Error fetching chat state: {e}")
         return {}
     return {}
 
@@ -121,7 +123,7 @@ async def handle_lead_flow(user_id: str, message: str, user_profile: Dict[str, A
                 "mode": "lead_complete"
             }
         except Exception as e:
-            print(f"Error saving lead: {e}")
+            logger.error(f"Error saving lead: {e}")
             return {
                 "reply": "I encountered an error saving the lead. Please try again later.",
                 "mode": "error"

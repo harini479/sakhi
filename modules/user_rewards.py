@@ -9,6 +9,8 @@ Reward Criteria:
 - FOLLOW_UP (2 pts): Follow-up from suggestions
 - CONVERSATIONAL (1 pt): Basic small talk
 """
+import logging
+logger = logging.getLogger(__name__)
 from enum import Enum
 from typing import Optional
 
@@ -99,11 +101,11 @@ async def award_points(user_id: str, reward_type: RewardType) -> None:
         match = f"user_id=eq.{user_id}"
         await async_supabase_update("sakhi_users", match, {"rewards": new_total})
         
-        print(f"[REWARDS] Awarded {points} points ({reward_type.name}) to user {user_id}. New total: {new_total}")
+        logger.info(f"[REWARDS] Awarded {points} points ({reward_type.name}) to user {user_id}. New total: {new_total}")
         
     except Exception as e:
         # Log but don't fail the main request
-        print(f"[WARNING] Failed to award points: {e}")
+        logger.error(f"[WARNING] Failed to award points: {e}")
 
 
 async def store_new_question(user_id: str, question: str, similarity: float) -> None:
@@ -122,11 +124,11 @@ async def store_new_question(user_id: str, question: str, similarity: float) -> 
             "similarity_score": similarity
         }
         await async_supabase_insert("sakhi_new_questions", payload)
-        print(f"[REWARDS] Stored new question for KB expansion: '{question[:50]}...' (similarity: {similarity:.2f})")
+        logger.info(f"[REWARDS] Stored new question for KB expansion: '{question[:50]}...' (similarity: {similarity:.2f})")
         
     except Exception as e:
         # Log but don't fail the main request
-        print(f"[WARNING] Failed to store new question: {e}")
+        logger.error(f"[WARNING] Failed to store new question: {e}")
 
 
 async def get_user_rewards(user_id: str) -> int:
@@ -151,5 +153,5 @@ async def get_user_rewards(user_id: str) -> int:
         return 0
         
     except Exception as e:
-        print(f"[WARNING] Failed to fetch rewards: {e}")
+        logger.error(f"[WARNING] Failed to fetch rewards: {e}")
         return 0
