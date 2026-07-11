@@ -10,6 +10,7 @@ from supabase_client import (
     async_supabase_update,
 )
 from passlib.context import CryptContext
+from app.utils.crypto import CryptoEngine
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 

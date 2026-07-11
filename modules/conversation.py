@@ -6,6 +6,7 @@ import json
 import logging
 
 from supabase_client import async_supabase_insert, async_supabase_select
+from app.utils.crypto import CryptoEngine
 
 
 from modules.security import get_security_manager
