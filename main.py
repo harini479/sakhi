@@ -38,6 +38,7 @@ from modules.user_rewards import (
     classify_for_reward,
     RewardType,
 )
+from modules.masking_service import MaskingService
 import asyncio
 
 app = FastAPI()
@@ -176,6 +177,8 @@ def register_user(req: RegisterRequest):
 
 @app.post("/sakhi/chat")
 async def sakhi_chat(req: ChatRequest):
+    # Initialize masking service for this request execution scope
+    masking_service = MaskingService()
 
     # 1. Resolve or Create User
     user = None
@@ -277,6 +280,10 @@ async def sakhi_chat(req: ChatRequest):
 
     # 3. Normal Flow
     
+    # ===== PII MASKING =====
+    # Mask PII before passing to LLM and saving to conversation history
+    req.message = masking_service.mask(req.message)
+    
     # ===== GUARDRAILS: Detect Intent & Handle Out-of-Scope =====
     # Check if user is asking about off-topic things (sports, movies, etc.)
     redirect_response = guardrails.get_redirect_for_out_of_scope(req.message)
@@ -288,7 +295,7 @@ async def sakhi_chat(req: ChatRequest):
         except:
             pass
         return {
-            "reply": redirect_response,
+            "reply": masking_service.unmask(redirect_response),
             "mode": "general",
             "language": req.language,
             "intent": "out_of_scope"
@@ -378,7 +385,7 @@ async def sakhi_chat(req: ChatRequest):
         asyncio.create_task(award_points(user_id, RewardType.CONVERSATIONAL))
 
         return {
-            "reply": final_ans,
+            "reply": masking_service.unmask(final_ans),
             "mode": "general",
             "language": target_lang,
             "route": "slm_direct"
@@ -451,7 +458,7 @@ async def sakhi_chat(req: ChatRequest):
         # NUCLEAR CLEANUP
         import re
         cleaned_reply = re.sub(r'(?i)\b(aam|aayi)\b[,.]*', '', cleaned_reply).strip()
-        response_payload["reply"] = cleaned_reply
+        response_payload["reply"] = masking_service.unmask(cleaned_reply)
         
         # Award points asynchronously
         best_similarity = 0.0
@@ -518,7 +525,7 @@ async def sakhi_chat(req: ChatRequest):
     }
     
     # Light cleanup of output
-    response_payload["reply"] = guardrails.clean_output(final_ans)
+    response_payload["reply"] = masking_service.unmask(guardrails.clean_output(final_ans))
     
     # Award points asynchronously (MEDICAL = 3 pts for OpenAI RAG)
     asyncio.create_task(award_points(user_id, RewardType.MEDICAL))

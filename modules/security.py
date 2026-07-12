@@ -1,6 +1,8 @@
 import os
 import base64
 import logging
+import hmac
+import hashlib
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from cryptography.hazmat.primitives import hashes
@@ -48,15 +50,15 @@ def derive_user_key(user_id: str) -> bytes:
         backend=default_backend()
     ).derive(MASTER_KEY)
 
-def encrypt_message(user_id: str, text: str) -> dict:
+def encrypt_message(user_id: str, text: str) -> str:
     """
     Encrypts text using AES-GCM with a user-specific key.
-    Returns dict: {"ciphertext": base64_str, "nonce": base64_str}
+    Prepends the 12-byte nonce to the ciphertext and returns a single Base64 string.
     """
     try:
         if not text:
-            # Return empty structure for empty input
-            return {"ciphertext": "", "nonce": ""}
+            # Return empty string for empty input
+            return ""
 
         key = derive_user_key(user_id)
         aes = AESGCM(key)
@@ -64,36 +66,37 @@ def encrypt_message(user_id: str, text: str) -> dict:
         
         # Encrypt
         cipher_bytes = aes.encrypt(nonce, text.encode("utf-8"), None)
+        
+        # Prepend nonce to ciphertext
+        combined_payload = nonce + cipher_bytes
 
-        return {
-            "ciphertext": base64.b64encode(cipher_bytes).decode("utf-8"),
-            "nonce": base64.b64encode(nonce).decode("utf-8")
-        }
+        return base64.b64encode(combined_payload).decode("utf-8")
     except Exception as e:
         logger.error(f"Encryption failed for user {user_id}: {e}")
         raise e 
 
-def decrypt_message(user_id: str, payload: dict) -> str:
+def decrypt_message(user_id: str, payload_b64: str) -> str:
     """
-    Decrypts a payload (ciphertext + nonce) using the user's key.
+    Decrypts a base64 payload (nonce + ciphertext) using the user's key.
     Args:
         user_id: ID of the user.
-        payload: Dict containing 'ciphertext' and 'nonce' (base64 strings).
+        payload_b64: Base64 string containing nonce and ciphertext.
     Returns:
         str: Decrypted plaintext.
     """
     try:
-        if not payload or "ciphertext" not in payload or "nonce" not in payload:
-            return "[Invalid Encrypted Payload]"
-
-        if not payload["ciphertext"]:
+        if not payload_b64:
             return ""
 
         key = derive_user_key(user_id)
         aes = AESGCM(key)
         
-        nonce = base64.b64decode(payload["nonce"])
-        cipher_bytes = base64.b64decode(payload["ciphertext"])
+        combined_payload = base64.b64decode(payload_b64)
+        if len(combined_payload) < 12:
+             return "[Invalid Encrypted Payload]"
+
+        nonce = combined_payload[:12]
+        cipher_bytes = combined_payload[12:]
         
         plaintext_bytes = aes.decrypt(nonce, cipher_bytes, None)
         return plaintext_bytes.decode("utf-8")
@@ -102,3 +105,14 @@ def decrypt_message(user_id: str, payload: dict) -> str:
         logger.error(f"Decryption failed for user {user_id}: {e}")
         # Return error marker so UI knows something went wrong, but doesn't crash
         return "[Decryption Error]"
+
+def blind_index_phone(phone_number: str) -> str:
+    """
+    Generate a non-reversible HMAC-SHA256 hash (blind index) of the phone number.
+    """
+    if not phone_number:
+        return ""
+        
+    pepper = os.getenv("BLIND_INDEX_PEPPER", "default_secret_pepper").encode('utf-8')
+    h = hmac.new(pepper, phone_number.encode('utf-8'), hashlib.sha256)
+    return h.hexdigest()

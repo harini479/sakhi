@@ -27,15 +27,15 @@ def _save_message(user_id: str, message: str, lang: str, message_type: str, chat
 
     try:
         # 1. Encrypt Content
-        # Returns: {"ciphertext": "...", "nonce": "..."}
-        encrypted_payload = encrypt_message(user_id, message)
+        # Returns: single Base64 string (IV prepended)
+        encrypted_payload_b64 = encrypt_message(user_id, message)
         
         # 2. Prepare DB Record
         record = {
             "user_id": user_id,
             "role": message_type,  # 'user' or 'sakhi'/'assistant'
-            "message_content": encrypted_payload["ciphertext"], # Matches DB Schema
-            "nonce": encrypted_payload["nonce"],
+            "message_content": encrypted_payload_b64, # Prepended IV + Ciphertext
+            "nonce": "", # No longer used separately
             "language": lang,
             "created_at": datetime.utcnow().isoformat(),
         }
@@ -98,11 +98,8 @@ def get_last_messages(user_id: str, limit: int = 5):
         
         # Decrypt
         try:
-            payload = {
-                "ciphertext": r.get("message_content"), # Map DB column back to payload key
-                "nonce": r.get("nonce")
-            }
-            plaintext = decrypt_message(user_id, payload)
+            payload_b64 = r.get("message_content")
+            plaintext = decrypt_message(user_id, payload_b64)
         except Exception as e:
             logger.error(f"Decryption error for msg {r.get('created_at')}: {e}")
             plaintext = "[Encrypted Content Unavailable]"
