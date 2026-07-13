@@ -23,6 +23,7 @@ from modules.response_builder import (
 )
 from modules.user_rewards import award_points, store_new_question, classify_for_reward, RewardType
 from modules.text_utils import extract_followup_questions
+from modules.masking_service import MaskingService
 
 # We initialize guardrails here instead of passing it around, similar to what main.py did.
 guardrails = get_guardrails()
@@ -98,7 +99,7 @@ async def _finalize_visible_reply(user_id: str, text: str, fallback_name: str | 
         final_text = re.sub(r"\{\{\s*PERSON_[a-zA-Z0-9]+\s*\}\}", safe_name, final_text)
 
     # Last-mile safety: no masking token should be visible to the user.
-    final_text = re.sub(r"\{\{\s*[A-Z]+_[a-zA-Z0-9]+\s*\}\}", "", final_text)
+    final_text = re.sub(r"<\s*[A-Z]+_[a-zA-Z0-9]+\s*>", "", final_text)
     final_text = re.sub(r"\s+([,!.?])", r"\1", final_text)
     final_text = re.sub(r"[ \t]{2,}", " ", final_text)
     final_text = re.sub(r"\n{3,}", "\n\n", final_text)
@@ -136,9 +137,21 @@ async def process_normal_chat_flow(
 
     # Conversation history for both context and RAG modes
     history = get_last_messages(user_id, limit=5)
+    
+    # Initialize MaskingService per request
+    masker = MaskingService()
+    masked_message = masker.mask(message)
+    
+    # Mask history
+    masked_history = []
+    for h in history:
+        mh = h.copy()
+        if "content" in mh:
+            mh["content"] = masker.mask(mh["content"])
+        masked_history.append(mh)
 
     try:
-        classification = await classify_message(message, history)
+        classification = await classify_message(masked_message, masked_history)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed during initial processing: {e}")
 
@@ -206,14 +219,16 @@ async def process_normal_chat_flow(
         try:
             smalltalk_task = asyncio.create_task(
                 generate_smalltalk_response(
-                    prompt=message,
+                    prompt=masked_message,
                     target_lang=target_lang,
                     user_name=user_name,
-                    history=history,
+                    history=masked_history,
                 )
             )
-            intent_task = asyncio.create_task(generate_intent_label(message, target_lang=target_lang))
+            intent_task = asyncio.create_task(generate_intent_label(masked_message, target_lang=target_lang))
             final_ans, intent_label = await asyncio.gather(smalltalk_task, intent_task)
+            
+            final_ans = masker.unmask(final_ans)
 
             final_ans = await _finalize_visible_reply(user_id, final_ans, fallback_name=real_name)
 
@@ -252,14 +267,16 @@ async def process_normal_chat_flow(
     try:
         medical_task = asyncio.create_task(
             generate_medical_response(
-                prompt=message,
+                prompt=masked_message,
                 target_lang=target_lang,
-                history=history,
+                history=masked_history,
                 user_name=user_name,
             )
         )
-        intent_task = asyncio.create_task(generate_intent_label(message, target_lang=target_lang))
+        intent_task = asyncio.create_task(generate_intent_label(masked_message, target_lang=target_lang))
         (final_ans, _kb), intent_label = await asyncio.gather(medical_task, intent_task)
+        
+        final_ans = masker.unmask(final_ans)
 
         final_ans = await _finalize_visible_reply(user_id, final_ans, fallback_name=real_name)
         
@@ -325,7 +342,7 @@ async def process_normal_chat_flow(
             user_id=user_id,
             user_name=user_name,
             target_lang=target_lang,
-            history=history
+            history=masked_history
         )
         
     return response_payload
