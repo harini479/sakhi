@@ -3,9 +3,6 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 import os
 import logging
-import aioredis
-from arq import create_pool
-from arq.connections import RedisSettings
 
 from routers import user, chat, webhook, hospital
 
@@ -13,13 +10,6 @@ logger = logging.getLogger(__name__)
 logging.basicConfig(level=logging.INFO)
 
 app = FastAPI()
-
-REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379")
-
-@app.on_event("startup")
-async def _init_redis():
-    app.state.redis_pool = await aioredis.from_url(REDIS_URL, decode_responses=True)
-    app.state.arq_pool = await create_pool(RedisSettings.from_dsn(REDIS_URL))
 
 @app.on_event("shutdown")
 async def _shutdown_http_pool():

@@ -9,10 +9,7 @@ services:
     env_file:
       - .env
     environment:
-      - REDIS_URL=redis://redis:6379
       - OPENAI_BASE_URL=http://host.docker.internal:9999/v1
-    depends_on:
-      - redis
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "python", "-c", "import requests; requests.get('http://localhost:8000/')"]
@@ -23,31 +20,4 @@ services:
     volumes:
       - ./logs:/app/logs
 
-  worker:
-    build: .
-    command: arq worker.WorkerSettings
-    env_file:
-      - .env
-    environment:
-      - REDIS_URL=redis://redis:6379
-      - OPENAI_BASE_URL=http://host.docker.internal:9999/v1
-    depends_on:
-      - redis
-    restart: unless-stopped
-    deploy:
-      replicas: 25
-    volumes:
-      - ./logs:/app/logs
 
-  redis:
-    image: redis:7-alpine
-    container_name: sakhi-redis
-    ports:
-      - "6379:6379"
-    volumes:
-      - redis_data:/data
-    restart: unless-stopped
-    command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru
-
-volumes:
-  redis_data:

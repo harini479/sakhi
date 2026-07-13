@@ -33,7 +33,6 @@ router = APIRouter(prefix="/sakhi/chat", tags=["chat"])
 
 @router.post("")
 async def sakhi_chat(req: ChatRequest, background_tasks: BackgroundTasks, request: Request):
-    arq_pool = request.app.state.arq_pool
 
     # 1. Resolve or Create User
     user = None
@@ -272,46 +271,10 @@ async def sakhi_chat(req: ChatRequest, background_tasks: BackgroundTasks, reques
              logger.info("⚠️ HINT: Did you run setup_leads_strict.sql? The 'sakhi_chat_states' table might be missing.")
         pass
 
-    # 2.2 Normal Chat Flow (Enqueue to ARQ)
-    task_id = str(uuid.uuid4())
-    await arq_pool.enqueue_job(
-        "process_chat_task",
-        task_id=task_id,
-        user_id=user_id,
-        message=msg,
-        phone_number=req.phone_number or "",
-        language=req.language,
-    )
-    
-    return {"task_id": task_id, "status": "queued"}
-
-@router.get("/stream/{task_id}")
-async def stream_chat_result(task_id: str, request: Request):
-    """SSE endpoint — streams the result as soon as the worker completes."""
-    redis_pool = request.app.state.redis_pool
-    
-    async def event_generator():
-        for _ in range(60):  # 60 × 0.5s = 30s max wait
-            raw = await redis_pool.get(f"chat_result:{task_id}")
-            if raw:
-                data = json.loads(raw)
-                if data["status"] == "completed":
-                    yield f"data: {json.dumps(data['data'])}\n\n"
-                    return
-                elif data["status"] == "error":
-                    yield f"data: {json.dumps({'error': data['error']})}\n\n"
-                    return
-            await asyncio.sleep(0.5)
-        
-        # Timeout
-        yield f"data: {json.dumps({'error': 'timeout'})}\n\n"
-    
-    return StreamingResponse(
-        event_generator(),
-        media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache",
-            "Connection": "keep-alive",
-            "X-Accel-Buffering": "no",
-        },
-    )
+    # 2.2 Normal Chat Flow (Execute Directly without Redis/ARQ)
+    try:
+        response_payload = await process_normal_chat_flow(user_id, msg, req.language, user, background_tasks)
+        return response_payload
+    except Exception as e:
+        logger.error(f"❌ ERROR in Chat Flow: {e}")
+        raise HTTPException(status_code=500, detail="Internal Server Error processing chat")

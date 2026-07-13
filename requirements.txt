@@ -12,7 +12,5 @@ sentencepiece==0.2.1
 deep-translator==1.11.4
 cryptography==42.0.5
 numpy==1.26.4
-arq==0.26.1
-redis==5.0.3
-aioredis==2.0.1
+
 passlib[bcrypt]==1.7.4
