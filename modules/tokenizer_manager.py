@@ -134,7 +134,8 @@ class SakhiTokenizer:
         self.sp_processor = None
         if spm and os.path.exists(DEFAULT_SLM_MODEL_PATH):
             try:
-                self.sp_processor = spm.SentencePieceProcessor(model_file=DEFAULT_SLM_MODEL_PATH)
+                self.sp_processor = spm.SentencePieceProcessor()
+                self.sp_processor.load(model_file=DEFAULT_SLM_MODEL_PATH)
                 logger.info(f"Loaded SLM Tokenizer from {DEFAULT_SLM_MODEL_PATH}")
             except Exception as e:
                 logger.error(f"Failed to load SLM Tokenizer: {e}")

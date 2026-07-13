@@ -24,7 +24,6 @@ from modules.user_profile import (
     get_user_context,
     update_user_profile
 )
-from modules.security import get_security_manager
 from modules.conversation import save_user_message
 from modules.user_rewards import get_user_rewards
 from modules.lead_manager import handle_lead_flow, _get_chat_state
@@ -142,14 +141,9 @@ async def sakhi_chat(req: ChatRequest, background_tasks: BackgroundTasks, reques
                 "route": "onboarding"
             }
         else:
-            # Store MASKED name in conversation history (Con Table)
-            sec_manager = get_security_manager()
-            mask_name_async = getattr(sec_manager, "mask_name_direct_async", None)
-            if asyncio.iscoroutinefunction(mask_name_async):
-                masked_msg = await mask_name_async(msg, user_id)
-            else:
-                masked_msg = sec_manager.mask_name_direct(msg, user_id)
-            await save_user_message(user_id, masked_msg, req.language)
+            # Store message in conversation history (it will be encrypted by save_user_message)
+            masked_msg = msg
+            save_user_message(user_id, masked_msg, req.language)
             
             return {
                 "reply": NAME_ONBOARDING_PROMPT,

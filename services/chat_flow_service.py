@@ -9,7 +9,6 @@ from datetime import datetime
 
 from modules.conversation import save_user_message, save_sakhi_message, get_last_messages
 from modules.user_profile import get_user_profile, update_user_context, get_user_context
-from modules.security import get_security_manager
 from modules.guardrails import get_guardrails
 from modules.response_builder import (
     classify_message,
@@ -30,13 +29,13 @@ guardrails = get_guardrails()
 
 async def _safe_save_user_message(user_id: str, message: str, language: str) -> None:
     try:
-        await save_user_message(user_id, message, language)
+        save_user_message(user_id, message, language)
     except Exception as e:
         logger.error(f"Failed to save user message in background: {e}")
 
 async def _safe_save_sakhi_message(user_id: str, message: str, language: str) -> None:
     try:
-        await save_sakhi_message(user_id, message, language)
+        save_sakhi_message(user_id, message, language)
     except Exception as e:
         logger.error(f"Failed to save Sakhi message in background: {e}")
 
@@ -92,15 +91,7 @@ async def _finalize_visible_reply(user_id: str, text: str, fallback_name: str | 
     """
     Convert any leaked masking tokens back to user-visible text before responding.
     """
-    if not text:
-        return text
-
-    sec_manager = get_security_manager()
-    unmask_async = getattr(sec_manager, "unmask_pii_async", None)
-    if asyncio.iscoroutinefunction(unmask_async):
-        final_text = await unmask_async(text, user_id)
-    else:
-        final_text = sec_manager.unmask_pii(text, user_id)
+    final_text = text
 
     safe_name = fallback_name.strip() if fallback_name and fallback_name.strip() else None
     if safe_name:
@@ -144,7 +135,7 @@ async def process_normal_chat_flow(
     asyncio.create_task(_safe_save_user_message(user_id, message, language))
 
     # Conversation history for both context and RAG modes
-    history = await get_last_messages(user_id, limit=5)
+    history = get_last_messages(user_id, limit=5)
 
     try:
         classification = await classify_message(message, history)

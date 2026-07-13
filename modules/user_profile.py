@@ -2,6 +2,9 @@
 import logging
 logger = logging.getLogger(__name__)
 import re
+from passlib.context import CryptContext
+
+pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 from supabase_client import (
     generate_user_id,
@@ -54,7 +57,7 @@ async def create_user(
         "relation_to_patient": relation,
     }
 
-    inserted = supabase_insert("sakhi_secure_users", data)
+    inserted = await async_supabase_insert("sakhi_secure_users", data)
     if isinstance(inserted, list) and inserted:
         return inserted[0]
     if isinstance(inserted, dict):
@@ -68,7 +71,7 @@ async def update_relation(user_id: str, relation: str):
     if not relation:
         raise ValueError("relation is required")
     match = f"user_id=eq.{user_id}"
-    return supabase_update("sakhi_secure_users", match, {"relation_to_patient": relation})
+    return await async_supabase_update("sakhi_secure_users", match, {"relation_to_patient": relation})
 
 
 async def update_preferred_language(user_id: str, preferred_language: str):
@@ -77,14 +80,14 @@ async def update_preferred_language(user_id: str, preferred_language: str):
     if not preferred_language:
         raise ValueError("preferred_language is required")
     match = f"user_id=eq.{user_id}"
-    return supabase_update("sakhi_secure_users", match, {"preferred_language": preferred_language})
+    return await async_supabase_update("sakhi_secure_users", match, {"preferred_language": preferred_language})
 
 
 async def get_user_profile(user_id: str):
     """
     Fetch complete user profile.
     """
-    rows = supabase_select("sakhi_secure_users", select="*", filters=f"user_id=eq.{user_id}")
+    rows = await async_supabase_select("sakhi_secure_users", select="*", filters=f"user_id=eq.{user_id}")
 
     if not rows or not isinstance(rows, list):
         return None
@@ -103,7 +106,7 @@ async def get_user_by_phone(phone_number: str):
         return None
     hashed_phone = blind_index_phone(norm)
     # try phone_number first
-    rows = supabase_select("sakhi_secure_users", select="*", filters=f"phone_number=eq.{hashed_phone}")
+    rows = await async_supabase_select("sakhi_secure_users", select="*", filters=f"phone_number=eq.{hashed_phone}")
     if rows and isinstance(rows, list) and rows:
         return rows[0]
     return None
@@ -131,7 +134,19 @@ async def create_partial_user(phone_number: str):
     }
     
     # insert
-    inserted = supabase_insert("sakhi_secure_users", data)
+    inserted = await async_supabase_insert("sakhi_secure_users", data)
+    
+    # Insert a legacy record into sakhi_users to satisfy foreign key constraints 
+    # (e.g. sakhi_chat_states and user_rewards rely on sakhi_users)
+    try:
+        await async_supabase_insert("sakhi_users", {
+            "user_id": user_id,
+            "phone_number": hashed_phone,
+            "role": "USER"
+        })
+    except Exception as e:
+        logger.warning(f"Could not insert into legacy sakhi_users: {e}")
+
     if isinstance(inserted, list) and inserted:
         return inserted[0]
     if isinstance(inserted, dict):
@@ -146,7 +161,7 @@ async def update_user_profile(user_id: str, updates: dict):
         raise ValueError("user_id is required")
     
     match = f"user_id=eq.{user_id}"
-    return supabase_update("sakhi_secure_users", match, updates)
+    return await async_supabase_update("sakhi_secure_users", match, updates)
 
 
 async def get_user_context(user_id: str) -> dict:
@@ -180,7 +195,10 @@ async def update_user_context(user_id: str, context: dict):
     current_context.update(context)
     
     match = f"user_id=eq.{user_id}"
-    return supabase_update("sakhi_secure_users", match, {"context": current_context})
+    if rows and len(rows) > 0:
+        return await async_supabase_update("sakhi_chat_states", match, {"context": current_context})
+    else:
+        return await async_supabase_insert("sakhi_chat_states", {"user_id": user_id, "context": current_context})
 
 
 
@@ -195,7 +213,7 @@ async def login_user(email: str, password: str):
         raise ValueError("password is required")
     
     # Fetch user by email
-    rows = supabase_select("sakhi_secure_users", select="*", filters=f"email=eq.{email}")
+    rows = await async_supabase_select("sakhi_secure_users", select="*", filters=f"email=eq.{email}")
     
     if not rows or not isinstance(rows, list) or len(rows) == 0:
         return None
