@@ -314,6 +314,10 @@ async def sakhi_chat(req: ChatRequest):
     
     # Pass English query to router for better accuracy on non-English inputs
     route = model_gateway.decide_route(english_intent_query)
+    
+    # Redirect SLM_RAG to OPENAI_RAG since SLM model is currently unavailable
+    if route == Route.SLM_RAG:
+        route = Route.OPENAI_RAG
 
     # Step 1: classify message
     try:
@@ -352,9 +356,11 @@ async def sakhi_chat(req: ChatRequest):
     # ===== ROUTE 1: SLM_DIRECT (Small talk, no RAG) =====
     if route == Route.SLM_DIRECT:
         try:
-            final_ans = await slm_client.generate_chat(
-                message=req.message,
-                language=target_lang,
+            # Using OpenAI for smalltalk instead of SLM
+            final_ans = generate_smalltalk_response(
+                prompt=req.message,
+                target_lang=target_lang,
+                history=history,
                 user_name=user_name,
             )
 
