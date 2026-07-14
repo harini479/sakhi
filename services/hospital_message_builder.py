@@ -76,8 +76,11 @@ def build_hospital_detail_card(hospital: Optional[Dict[str, Any]]) -> Dict[str, 
         parts.append("🟢 Open Now" if hospital["isOpen"] else "🔴 Closed")
         
     phone = hospital.get("phoneNumber")
+    clean_phone = ""
     if phone and phone != "Not available":
         parts.append(f"📞 {phone}")
+        # Clean phone for wa.me link (remove +, spaces, etc.)
+        clean_phone = ''.join(filter(str.isdigit, phone))
         
     url = hospital.get("url")
     if url:
@@ -85,10 +88,30 @@ def build_hospital_detail_card(hospital: Optional[Dict[str, Any]]) -> Dict[str, 
         parts.append("🗺️ *View on Maps:*")
         parts.append(url)
         
+    body_text = "\n".join(parts)
+    
+    if clean_phone:
+        return {
+            "type": "interactive",
+            "interactive": {
+                "type": "cta_url",
+                "body": {
+                    "text": body_text
+                },
+                "action": {
+                    "name": "cta_url",
+                    "parameters": {
+                        "display_text": "Chat Now",
+                        "url": f"https://wa.me/{clean_phone}?text=Hi"
+                    }
+                }
+            }
+        }
+    
     return {
         "type": "text",
         "text": {
-            "body": "\n".join(parts),
+            "body": body_text,
             "preview_url": True
         }
     }

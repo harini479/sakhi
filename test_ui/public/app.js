@@ -116,6 +116,15 @@ function appendBotMessage(payload) {
             });
             
             bubbleContent += `</div>`;
+        } else if (interactive.type === 'cta_url' && interactive.action?.parameters) {
+            const params = interactive.action.parameters;
+            bubbleContent += `
+                <div style="margin-top: 10px;">
+                    <a href="${params.url}" target="_blank" style="display: block; text-align: center; background-color: #027eb5; color: white; padding: 10px; border-radius: 8px; text-decoration: none; font-weight: bold; font-family: sans-serif;">
+                        ${params.display_text}
+                    </a>
+                </div>
+            `;
         }
     }
 
