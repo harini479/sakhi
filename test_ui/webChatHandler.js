@@ -33,6 +33,21 @@ exports.handleWebChat = async (req, res) => {
   };
 
   try {
+    // 0. Hospital Workflow Step Check
+    // If it's a booking flow action or an active session input, we hit the workflow API
+    const workflowResp = await axios.post(`${BACKEND_API_URL}/api/workflow_step`, {
+        phone: phoneNumber,
+        reply_id: interactiveReply ? interactiveReply.id : "",
+        text: message || ""
+    });
+    
+    if (workflowResp.data && workflowResp.data.handled) {
+        if (workflowResp.data.message) {
+            await sendMockMessage(workflowResp.data.message);
+        }
+        return res.json({ responses });
+    }
+
     // 1. Hospital detail tap: Test UI uses python helper endpoint
     // hospital_message_builder.py generates IDs like "hospital_<placeId>"
     if (interactiveReply && interactiveReply.id && interactiveReply.id.startsWith("hospital_")) {

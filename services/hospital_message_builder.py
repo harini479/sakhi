@@ -90,29 +90,24 @@ def build_hospital_detail_card(hospital: Optional[Dict[str, Any]]) -> Dict[str, 
         
     body_text = "\n".join(parts)
     
-    if clean_phone:
-        return {
-            "type": "interactive",
-            "interactive": {
-                "type": "cta_url",
-                "body": {
-                    "text": body_text
-                },
-                "action": {
-                    "name": "cta_url",
-                    "parameters": {
-                        "display_text": "Chat Now",
-                        "url": f"https://wa.me/{clean_phone}?text=Hi"
-                    }
-                }
-            }
-        }
-    
     return {
-        "type": "text",
-        "text": {
-            "body": body_text,
-            "preview_url": True
+        "type": "interactive",
+        "interactive": {
+            "type": "button",
+            "body": {
+                "text": body_text
+            },
+            "action": {
+                "buttons": [
+                    {
+                        "type": "reply",
+                        "reply": {
+                            "id": f"book_appt_{hospital.get('placeId', 'unknown')}",
+                            "title": "Book Appointment"
+                        }
+                    }
+                ]
+            }
         }
     }
 

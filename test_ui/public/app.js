@@ -116,6 +116,18 @@ function appendBotMessage(payload) {
             });
             
             bubbleContent += `</div>`;
+        } else if (interactive.type === 'button' && interactive.action?.buttons) {
+            bubbleContent += `<div class="interactive-buttons" style="margin-top: 10px; display: flex; flex-direction: column; gap: 8px;">`;
+            interactive.action.buttons.forEach(btn => {
+                if (btn.type === 'reply') {
+                    bubbleContent += `
+                        <button class="list-btn" style="text-align: center; color: #027eb5; font-weight: bold; background: #f0f0f0; border: 1px solid #ccc; padding: 8px; border-radius: 8px;" onclick="sendInteractiveReply('${btn.reply.id}', '${btn.reply.title.replace(/'/g, "\\'")}', '')">
+                            ${btn.reply.title}
+                        </button>
+                    `;
+                }
+            });
+            bubbleContent += `</div>`;
         } else if (interactive.type === 'cta_url' && interactive.action?.parameters) {
             const params = interactive.action.parameters;
             bubbleContent += `
