@@ -20,13 +20,22 @@ jobs:
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
           script: |
-            cd /home/aditya/Janmasethu/Whatsapp_backend
+            set -e
 
-            echo "Pulling latest code..."
+            PROJECT_DIR="/home/aditya/Janmasethu/Whatsapp_backend"
+            cd $PROJECT_DIR
+
+            echo "=== Pulling latest code ==="
             git pull origin main
 
-            echo "Restarting containers..."
+            echo "=== Rebuilding and restarting containers ==="
             docker compose down
             docker compose up -d --build
 
-            echo "Deployment completed"
+            echo "=== Waiting for containers to be healthy ==="
+            sleep 5
+
+            echo "=== Container status ==="
+            docker compose ps
+
+            echo "=== Deployment completed successfully ==="
