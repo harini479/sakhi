@@ -8,8 +8,6 @@ services:
       - "8000:8000"
     env_file:
       - .env
-    environment:
-      - OPENAI_BASE_URL=http://host.docker.internal:9999/v1
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "python", "-c", "import requests; requests.get('http://localhost:8000/')"]
@@ -19,5 +17,6 @@ services:
       start_period: 40s
     volumes:
       - ./logs:/app/logs
+
 
 
