@@ -4,7 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 import os
 import logging
 
-from routers import user, chat, webhook, hospital
+from routers import user, chat, webhook, hospital, knowledge_hub
 
 logger = logging.getLogger(__name__)
 logging.basicConfig(level=logging.INFO)
@@ -36,6 +36,7 @@ app.include_router(user.router)
 app.include_router(chat.router)
 app.include_router(webhook.router)
 app.include_router(hospital.router)
+app.include_router(knowledge_hub.router)
 
 @app.get("/")
 def home():
