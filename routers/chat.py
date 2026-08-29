@@ -24,6 +24,8 @@ from modules.user_profile import (
     get_user_context,
     update_user_profile
 )
+from services.routing_engine import get_routing_context
+from services.post_care_service import evaluate_hard_stop
 from modules.conversation import save_user_message
 from modules.user_rewards import get_user_rewards
 from modules.lead_manager import handle_lead_flow, _get_chat_state
@@ -199,7 +201,21 @@ async def sakhi_chat(req: ChatRequest, background_tasks: BackgroundTasks, reques
                 updated_user = await get_user_profile(user_id)
                 
                 # Process the initial question through normal flow!
-                response = await process_normal_chat_flow(user_id, initial_question, req.language, updated_user, background_tasks)
+                routing_ctx = await get_routing_context(req.phone_number or "", initial_question)
+                
+                # If routing engine handled it completely (Post-Care)
+                if routing_ctx.get("reply"):
+                    response = routing_ctx
+                else:
+                    injected_context = routing_ctx.get("injected_context")
+                    response = await process_normal_chat_flow(
+                        user_id, 
+                        initial_question, 
+                        req.language, 
+                        updated_user, 
+                        background_tasks,
+                        injected_context=injected_context
+                    )
                 
                 # Prepend "You are all setup.\n\n"
                 response["reply"] = f"You are all setup.\n\n{response['reply']}"
@@ -254,20 +270,37 @@ async def sakhi_chat(req: ChatRequest, background_tasks: BackgroundTasks, reques
         chat_state = await _get_chat_state(user_id)
         if chat_state is None:
              chat_state = {}
+             
+        # INTERCEPT: Mid-Triage State (Hard Stop Evaluation)
+        if chat_state.get("waiting_for_triage_reply"):
+            triage_response = await evaluate_hard_stop(user_id, msg, chat_state)
+            return triage_response
         
         # Check if user triggered new lead OR is currently in a lead flow step
         if msg.lower() == "/newlead" or (chat_state.get("lead_flow") and chat_state["lead_flow"].get("step")):
              return await handle_lead_flow(user_id, msg, user)
     except Exception as e:
-        logger.error(f"❌ ERROR in Lead Flow: {e}")
-        # Improve error visibility - likely DB schema missing
-        if "sakhi_chat_states" in str(e):
-             logger.info("⚠️ HINT: Did you run setup_leads_strict.sql? The 'sakhi_chat_states' table might be missing.")
+        logger.error(f"❌ ERROR in State/Lead Flow: {e}")
         pass
 
     # 2.2 Normal Chat Flow (Execute Directly without Redis/ARQ)
     try:
-        response_payload = await process_normal_chat_flow(user_id, msg, req.language, user, background_tasks)
+        routing_ctx = await get_routing_context(req.phone_number or "", msg)
+        
+        # If the routing engine handled the post-care flow entirely, it returns a reply
+        if routing_ctx.get("reply"):
+            return routing_ctx
+            
+        injected_context = routing_ctx.get("injected_context")
+        
+        response_payload = await process_normal_chat_flow(
+            user_id, 
+            msg, 
+            req.language, 
+            user, 
+            background_tasks,
+            injected_context=injected_context
+        )
         return response_payload
     except Exception as e:
         logger.error(f"❌ ERROR in Chat Flow: {e}")

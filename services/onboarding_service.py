@@ -12,15 +12,10 @@ NAME_ONBOARDING_PROMPT = (
 )
 
 ONBOARDING_COMPLETE_REPLY = (
-    "Thank you! Your profile is all set.\n"
-    "Welcome to JanmaSethu. I know that the journey to parenthood is filled with ups and downs, endless questions, and moments where you just need someone to listen.\n\n"
-    "That is why I am here.\n\n"
-    "I am Sakhi, and I want you to think of me not just as a tool, but as your trusted companion. I am your judgment-free friend, here to hold your hand through it all - from pre-parenthood to pregnancy and beyond.\n\n"
-    "How can I help you today?\n\n"
-    "💛 I am a Safe Space: Pour your heart out, ask me the \"silly\" questions, or just vent. I am here to listen without judgment.\n\n"
-    "👩‍⚕️ I offer Doctor-Approved Trust: While I speak to you like a friend, my wisdom comes from validated medical professionals, so you can trust the guidance I give.\n\n"
-    "🧠 I bring Visual Clarity: Confused by medical terms? I use simple infographics to make complex topics clear and easy to understand.\n\n"
-    "My goal is to restore your faith and give you strength when you need it most. I am ready to listen whenever you are ready to talk.\n\n"
+    "Thank you! Your profile is all set.\n\n"
+    "Welcome to JanmaSethu. I am Sakhi, your AI companion. "
+    "I am here to guide you through your fertility journey—whether you are looking for pre-care information to get started, or need post-care support during your ongoing treatments.\n\n"
+    "How can I help you today?"
 )
 
 def is_onboarding_input_invalid(message: str) -> bool:

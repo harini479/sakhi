@@ -1,14 +1,17 @@
 const chatArea = document.getElementById('chat-area');
+const messageStream = document.getElementById('message-stream');
 const messageInput = document.getElementById('message-input');
 const sendBtn = document.getElementById('send-btn');
 const typingIndicator = document.getElementById('typing-indicator');
+const sidebar = document.getElementById('sidebar');
+const backBtn = document.getElementById('back-btn');
+const activeChatName = document.getElementById('active-chat-name');
+const activeChatDesc = document.getElementById('active-chat-desc');
+const activeChatAvatar = document.getElementById('active-chat-avatar');
 
-// Generate or load a random session phone number
-let sessionPhone = sessionStorage.getItem('sakhi_session_phone');
-if (!sessionPhone) {
-    sessionPhone = "+91" + Math.floor(1000000000 + Math.random() * 9000000000);
-    sessionStorage.setItem('sakhi_session_phone', sessionPhone);
-}
+// Initial session setup
+let sessionPhone = "+910000000000"; // Default Pre-Care
+let chatHistories = {}; // Store chat histories per phone number
 
 // Format timestamp
 function getTime() {
@@ -25,20 +28,142 @@ function formatWhatsAppText(text) {
         .replace(/>/g, '&gt;')
         .replace(/\n/g, '<br>');
     
-    html = html.replace(/\*(.*?)\*/g, '<span class="format-bold">$1</span>');
-    html = html.replace(/_(.*?)_/g, '<span class="format-italic">$1</span>');
-    html = html.replace(/```(.*?)```/g, '<span class="format-mono">$1</span>');
+    html = html.replace(/\*(.*?)\*/g, '<strong style="font-weight: 600;">$1</strong>');
+    html = html.replace(/_(.*?)_/g, '<em>$1</em>');
+    html = html.replace(/```(.*?)```/g, '<code style="background:#f0f0f0; padding:2px 4px; border-radius:3px;">$1</code>');
     
     // Auto-link URLs
-    html = html.replace(/(https?:\/\/[^\s]+)/g, '<a href="$1" target="_blank" style="color: #027eb5;">$1</a>');
+    html = html.replace(/(https?:\/\/[^\s]+)/g, '<a href="$1" target="_blank" style="color: #00a884; text-decoration: none;">$1</a>');
     
     return html;
 }
 
 // Scroll to bottom
 function scrollToBottom() {
-    chatArea.scrollTop = chatArea.scrollHeight;
+    messageStream.scrollTop = messageStream.scrollHeight;
 }
+
+// Switch Chat
+window.switchChat = function(phone, name, avatarHtml, desc) {
+    // 1. Update UI Selection
+    document.querySelectorAll('.chat-list-item').forEach(el => el.classList.remove('active'));
+    event.currentTarget.classList.add('active');
+
+    // 2. Update Header
+    activeChatName.textContent = name;
+    activeChatDesc.textContent = desc;
+    
+    // Render correct avatar HTML in header
+    if (avatarHtml.includes('.png') || avatarHtml.includes('.jpg')) {
+        activeChatAvatar.innerHTML = `<img src="${avatarHtml}" alt="${name}">`;
+    } else {
+        const bgClass = event.currentTarget.querySelector('.avatar').className;
+        activeChatAvatar.innerHTML = `<div class="${bgClass}" style="width:100%; height:100%; display:flex; align-items:center; justify-content:center; color:white; font-size:18px;">${avatarHtml}</div>`;
+    }
+
+    // 3. Handle Group Settings Button
+    const groupSettingsBtn = document.getElementById('group-settings-btn');
+    if (phone === 'group_all') {
+        groupSettingsBtn.style.display = 'flex';
+    } else {
+        groupSettingsBtn.style.display = 'none';
+    }
+
+    // 4. Update Session and Clear Chat
+    sessionPhone = phone;
+    
+    // Clear chat area except for encryption banner
+    const banner = messageStream.querySelector('.encryption-banner-container');
+    messageStream.innerHTML = '';
+    if (banner) messageStream.appendChild(banner.cloneNode(true));
+
+    // Restore history if it exists
+    if (chatHistories[sessionPhone]) {
+        chatHistories[sessionPhone].forEach(msg => {
+            messageStream.appendChild(msg);
+        });
+    } else {
+        chatHistories[sessionPhone] = [];
+    }
+    
+    scrollToBottom();
+
+    // 5. Handle Mobile View
+    if (window.innerWidth <= 768) {
+        document.body.classList.add('chat-active');
+    }
+};
+
+// Back Button for Mobile
+backBtn.addEventListener('click', () => {
+    document.body.classList.remove('chat-active');
+});
+
+// Group Modal Logic
+const groupModal = document.getElementById('group-modal');
+const groupSettingsBtn = document.getElementById('group-settings-btn');
+const closeModalBtn = document.getElementById('close-modal-btn');
+
+if (groupSettingsBtn) {
+    groupSettingsBtn.addEventListener('click', () => {
+        groupModal.style.display = 'flex';
+    });
+}
+if (closeModalBtn) {
+    closeModalBtn.addEventListener('click', () => {
+        groupModal.style.display = 'none';
+    });
+}
+window.addEventListener('click', (e) => {
+    if (e.target === groupModal) {
+        groupModal.style.display = 'none';
+    }
+});
+
+// Context Menu (Delete)
+const contextMenu = document.getElementById('context-menu');
+let messageToDelete = null;
+
+document.addEventListener('contextmenu', (e) => {
+    const bubble = e.target.closest('.bubble');
+    if (bubble) {
+        e.preventDefault();
+        messageToDelete = bubble;
+        contextMenu.style.display = 'block';
+        contextMenu.style.left = e.pageX + 'px';
+        contextMenu.style.top = e.pageY + 'px';
+    } else {
+        contextMenu.style.display = 'none';
+    }
+});
+
+document.addEventListener('click', () => {
+    contextMenu.style.display = 'none';
+});
+
+document.getElementById('btn-delete-for-me').addEventListener('click', () => {
+    if (messageToDelete) {
+        messageToDelete.closest('.message').remove();
+    }
+});
+
+document.getElementById('btn-delete-for-everyone').addEventListener('click', () => {
+    if (messageToDelete) {
+        const msgContainer = messageToDelete.closest('.message');
+        const isUser = msgContainer.classList.contains('user');
+        
+        msgContainer.innerHTML = `
+            <div class="bubble">
+                <div class="deleted-message">
+                    <i data-lucide="slash"></i> This message was deleted
+                </div>
+                <div class="timestamp">${getTime()}</div>
+            </div>
+        `;
+        lucide.createIcons(); // Re-render the slash icon
+    }
+});
+
 
 // Render User Message
 function appendUserMessage(text) {
@@ -47,10 +172,16 @@ function appendUserMessage(text) {
     div.innerHTML = `
         <div class="bubble">
             ${formatWhatsAppText(text)}
-            <div class="timestamp">${getTime()}</div>
+            <div class="timestamp">${getTime()} <i data-lucide="check-check"></i></div>
         </div>
     `;
-    chatArea.appendChild(div);
+    messageStream.appendChild(div);
+    lucide.createIcons();
+    
+    // Save to history
+    if (!chatHistories[sessionPhone]) chatHistories[sessionPhone] = [];
+    chatHistories[sessionPhone].push(div.cloneNode(true));
+    
     scrollToBottom();
 }
 
@@ -64,18 +195,6 @@ function appendBotMessage(payload) {
     // Handle Text
     if (payload.type === 'text') {
         bubbleContent = formatWhatsAppText(payload.text.body);
-        
-        // Render debug metadata if present (intent, route, mode)
-        if (payload.metadata) {
-            let badges = [];
-            if (payload.metadata.mode) badges.push(`[Mode: ${payload.metadata.mode}]`);
-            if (payload.metadata.intent) badges.push(`[Intent: ${payload.metadata.intent}]`);
-            if (payload.metadata.route) badges.push(`[Route: ${payload.metadata.route}]`);
-            
-            if (badges.length > 0) {
-                bubbleContent += `<div style="font-size: 10px; color: #888; margin-top: 6px; font-family: monospace;">${badges.join(" ")}</div>`;
-            }
-        }
     } 
     // Handle Image
     else if (payload.type === 'image') {
@@ -94,50 +213,26 @@ function appendBotMessage(payload) {
         }
         
         if (interactive.body?.text) {
-            bubbleContent += formatWhatsAppText(interactive.body.text);
+            bubbleContent += `${formatWhatsAppText(interactive.body.text)}<br><br>`;
         }
-
-        if (interactive.type === 'list' && interactive.action?.sections) {
-            bubbleContent += `<div class="interactive-list">`;
-            
-            interactive.action.sections.forEach(section => {
-                if (section.title) {
-                    bubbleContent += `<div style="font-size: 12px; color: #888; margin-top: 8px; margin-bottom: 4px; text-transform: uppercase;">${section.title}</div>`;
-                }
-                
-                section.rows.forEach(row => {
-                    bubbleContent += `
-                        <button class="list-btn" onclick="sendInteractiveReply('${row.id}', '${row.title.replace(/'/g, "\\'")}', '${(row.description || '').replace(/'/g, "\\'")}')">
-                            <div class="list-title">${row.title}</div>
-                            ${row.description ? `<div class="list-desc">${row.description}</div>` : ''}
-                        </button>
-                    `;
-                });
-            });
-            
-            bubbleContent += `</div>`;
-        } else if (interactive.type === 'button' && interactive.action?.buttons) {
-            bubbleContent += `<div class="interactive-buttons" style="margin-top: 10px; display: flex; flex-direction: column; gap: 8px;">`;
+        
+        // Mock buttons
+        if (interactive.type === 'button') {
+            bubbleContent += `<div style="display:flex; flex-direction:column; gap:5px; margin-top:10px;">`;
             interactive.action.buttons.forEach(btn => {
-                if (btn.type === 'reply') {
-                    bubbleContent += `
-                        <button class="list-btn" style="text-align: center; color: #027eb5; font-weight: bold; background: #f0f0f0; border: 1px solid #ccc; padding: 8px; border-radius: 8px;" onclick="sendInteractiveReply('${btn.reply.id}', '${btn.reply.title.replace(/'/g, "\\'")}', '')">
-                            ${btn.reply.title}
-                        </button>
-                    `;
-                }
+                bubbleContent += `<button style="background:var(--wa-gray); color:var(--wa-teal-light); border:none; padding:8px; border-radius:5px; cursor:pointer; font-weight:600;" onclick="sendMessage('${btn.reply.title}')">${btn.reply.title}</button>`;
             });
             bubbleContent += `</div>`;
-        } else if (interactive.type === 'cta_url' && interactive.action?.parameters) {
-            const params = interactive.action.parameters;
-            bubbleContent += `
-                <div style="margin-top: 10px;">
-                    <a href="${params.url}" target="_blank" style="display: block; text-align: center; background-color: #027eb5; color: white; padding: 10px; border-radius: 8px; text-decoration: none; font-weight: bold; font-family: sans-serif;">
-                        ${params.display_text}
-                    </a>
-                </div>
-            `;
         }
+        // Mock List
+        else if (interactive.type === 'list') {
+            bubbleContent += `<button style="background:var(--wa-teal-light); color:white; border:none; padding:10px; border-radius:5px; cursor:pointer; width:100%; font-weight:500;">${interactive.action.button}</button>`;
+            bubbleContent += `<div style="font-size:11px; color:#888; margin-top:8px; text-align:center;">(List UI Mocked)</div>`;
+        }
+    }
+    // Unknown type fallback
+    else {
+        bubbleContent = `<em>[Unsupported message type: ${payload.type}]</em>`;
     }
 
     div.innerHTML = `
@@ -146,73 +241,65 @@ function appendBotMessage(payload) {
             <div class="timestamp">${getTime()}</div>
         </div>
     `;
+    messageStream.appendChild(div);
     
-    // Append to chat area
-    chatArea.appendChild(div);
+    // Save to history
+    if (!chatHistories[sessionPhone]) chatHistories[sessionPhone] = [];
+    chatHistories[sessionPhone].push(div.cloneNode(true));
+    
     scrollToBottom();
 }
 
-// Send Message API Call
-async function sendMessageAPI(messageText, interactiveReply = null) {
+
+// Send Message Handler
+async function sendMessage(textParam, interactiveReply = null) {
+    const text = textParam || messageInput.value.trim();
+    if (!text && !interactiveReply) return;
+    
+    appendUserMessage(text);
+    messageInput.value = '';
+    messageInput.focus();
+    
+    // Show typing instantly
+    if (typingIndicator.parentNode) typingIndicator.parentNode.removeChild(typingIndicator);
     typingIndicator.style.display = 'flex';
+    messageStream.appendChild(typingIndicator);
     scrollToBottom();
 
     try {
         const response = await fetch('/api/chat', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+                'Content-Type': 'application/json'
+            },
             body: JSON.stringify({
-                message: messageText,
+                message: text,
                 sessionPhone: sessionPhone,
                 interactiveReply: interactiveReply
             })
         });
-
+        
         const data = await response.json();
+        
+        // Hide typing when response arrives
         typingIndicator.style.display = 'none';
-
+        
         if (data.responses && data.responses.length > 0) {
-            // Render each message part with a slight delay for realism
-            for (let i = 0; i < data.responses.length; i++) {
-                setTimeout(() => {
-                    appendBotMessage(data.responses[i]);
-                }, i * 500); // 500ms delay between parts
-            }
+            data.responses.forEach(payload => {
+                appendBotMessage(payload);
+            });
         }
-    } catch (error) {
+    } catch (err) {
+        console.error("Chat API error:", err);
         typingIndicator.style.display = 'none';
-        appendBotMessage({ type: 'text', text: { body: "⚠️ Connection error to test server." }});
-        console.error("API Error:", error);
+        appendBotMessage({ type: "text", text: { body: "_Connection to server failed. Please try again._" } });
     }
 }
 
-// User sends text
-function handleSend() {
-    const text = messageInput.value.trim();
-    if (!text) return;
-    
-    appendUserMessage(text);
-    messageInput.value = '';
-    
-    sendMessageAPI(text, null);
-}
-
-// User clicks a list item
-window.sendInteractiveReply = function(id, title, description) {
-    appendUserMessage(title); // Show what they clicked
-    
-    const interactiveReply = {
-        type: 'list_reply',
-        id: id,
-        title: title,
-        description: description
-    };
-
-    sendMessageAPI("", interactiveReply);
-};
-
 // Event Listeners
-sendBtn.addEventListener('click', handleSend);
+sendBtn.addEventListener('click', () => sendMessage());
 messageInput.addEventListener('keypress', (e) => {
-    if (e.key === 'Enter') handleSend();
+    if (e.key === 'Enter') {
+        sendMessage();
+    }
 });

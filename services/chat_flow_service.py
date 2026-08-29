@@ -111,7 +111,8 @@ async def process_normal_chat_flow(
     message: str,
     language: str,
     user: dict,
-    background_tasks: BackgroundTasks
+    background_tasks: BackgroundTasks,
+    injected_context: str | None = None
 ) -> dict:
     # --- ZIP CODE EXTRACTION ---
     zip_match = re.search(r'\b\d{6}\b', message)
@@ -223,6 +224,7 @@ async def process_normal_chat_flow(
                     target_lang=target_lang,
                     user_name=user_name,
                     history=masked_history,
+                    injected_context=injected_context
                 )
             )
             intent_task = asyncio.create_task(generate_intent_label(masked_message, target_lang=target_lang))
@@ -271,6 +273,7 @@ async def process_normal_chat_flow(
                 target_lang=target_lang,
                 history=masked_history,
                 user_name=user_name,
+                injected_context=injected_context
             )
         )
         intent_task = asyncio.create_task(generate_intent_label(masked_message, target_lang=target_lang))

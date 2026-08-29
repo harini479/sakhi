@@ -309,6 +309,9 @@ async def force_rewrite_to_telugu(text: str, user_name: Optional[str] = None) ->
 
     if user_name and user_name.strip():
          system_prompt_body += f"5. Greeting: Start with 'హాయ్ {user_name},'. Do NOT translate the name (keep it if simple, or transliterate).\n"
+         
+    if injected_context:
+         system_prompt_body = f"SYSTEM INSTRUCTION (HIGHEST PRIORITY): {injected_context}\n\n" + system_prompt_body
 
     try:
         completion_body = await guarded_llm_call(client.chat.completions.create(
@@ -565,8 +568,9 @@ async def generate_intent_label(message: str, target_lang: str) -> str:
 async def generate_smalltalk_response(
     prompt: str,
     target_lang: str,
-    history: Optional[List[Dict[str, str]]],
+    history: Optional[List[Dict[str, str]]] = None,
     user_name: Optional[str] = None,
+    injected_context: str | None = None
 ) -> str:
     
     history_block = _build_history_block(history)
@@ -590,6 +594,9 @@ async def generate_smalltalk_response(
         f"{name_block}"
         f"{history_block}"
     )
+    
+    if injected_context:
+        system_content = f"SYSTEM INSTRUCTION (HIGHEST PRIORITY): {injected_context}\n\n" + system_content
 
     try:
         completion = await guarded_llm_call(client.chat.completions.create(
@@ -619,8 +626,9 @@ async def generate_smalltalk_response(
 async def generate_medical_response(
     prompt: str,
     target_lang: str,
-    history: Optional[List[Dict[str, str]]],
+    history: Optional[List[Dict[str, str]]] = None,
     user_name: Optional[str] = None,
+    injected_context: str | None = None
 ) -> Tuple[str, List[dict]]:
     import time
     t_total_s = time.time()

@@ -141,10 +141,10 @@ exports.handleWebChat = async (req, res) => {
     }
 
     // D. Onboarding Complete Image
-    if (data.mode === "onboarding_complete" && data.image) {
-        const introImageUrl = "https://sakhi-infographics.s3.ap-south-2.amazonaws.com/images/Sakhi_Intr.jpeg";
-        await sendMockMessage({ type: "image", image: { link: introImageUrl } });
-    }
+    // if (data.mode === "onboarding_complete" && data.image) {
+    //     const introImageUrl = "https://sakhi-infographics.s3.ap-south-2.amazonaws.com/images/Sakhi_Intr.jpeg";
+    //     await sendMockMessage({ type: "image", image: { link: introImageUrl } });
+    // }
 
     // E. Hospital Search Interactive List (replaces the maps link)
     if (isHospitalSearch) {
