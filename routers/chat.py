@@ -29,6 +29,7 @@ from services.post_care_service import evaluate_hard_stop
 from modules.conversation import save_user_message
 from modules.user_rewards import get_user_rewards
 from modules.lead_manager import handle_lead_flow, _get_chat_state
+from services.escalation_service import record_escalation
 
 router = APIRouter(prefix="/sakhi/chat", tags=["chat"])
 
@@ -274,6 +275,8 @@ async def sakhi_chat(req: ChatRequest, background_tasks: BackgroundTasks, reques
         # INTERCEPT: Mid-Triage State (Hard Stop Evaluation)
         if chat_state.get("waiting_for_triage_reply"):
             triage_response = await evaluate_hard_stop(user_id, msg, chat_state)
+            if triage_response.get("mode") == "escalation":
+                background_tasks.add_task(record_escalation, user_id, req.phone_number or "", triage_response.get("mode"), triage_response.get("intent", ""), triage_response.get("reply", ""))
             return triage_response
         
         # Check if user triggered new lead OR is currently in a lead flow step
@@ -289,6 +292,8 @@ async def sakhi_chat(req: ChatRequest, background_tasks: BackgroundTasks, reques
         
         # If the routing engine handled the post-care flow entirely, it returns a reply
         if routing_ctx.get("reply"):
+            if routing_ctx.get("mode") == "escalation":
+                background_tasks.add_task(record_escalation, user_id, req.phone_number or "", routing_ctx.get("mode"), routing_ctx.get("intent", ""), routing_ctx.get("reply", ""))
             return routing_ctx
             
         injected_context = routing_ctx.get("injected_context")
@@ -301,6 +306,8 @@ async def sakhi_chat(req: ChatRequest, background_tasks: BackgroundTasks, reques
             background_tasks,
             injected_context=injected_context
         )
+        if response_payload.get("mode") == "escalation":
+            background_tasks.add_task(record_escalation, user_id, req.phone_number or "", response_payload.get("mode"), response_payload.get("intent", ""), response_payload.get("reply", ""))
         return response_payload
     except Exception as e:
         logger.error(f"❌ ERROR in Chat Flow: {e}")

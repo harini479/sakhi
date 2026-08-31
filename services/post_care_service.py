@@ -99,7 +99,7 @@ async def process_symptom_track(
     # 3. Emergency Check
     if best_rule.get("emergency_flag"):
         return {
-            "reply": "🚨 THIS SOUNDS LIKE A MEDICAL EMERGENCY. Please contact your doctor immediately or go to the nearest emergency room.",
+            "reply": "Please don't worry, but based on your symptoms, it's best to have a doctor look at this right away. Please contact your doctor or visit the nearest clinic just to be safe. We want to make sure everything is okay! 💜",
             "mode": "emergency",
             "intent": "emergency"
         }
@@ -218,7 +218,7 @@ async def process_education_track(
         is_safe = await anti_drift_check(message, audited_response)
         if not is_safe:
             return {
-                "reply": "I'm sorry, my safety sensors flagged my drafted response as potentially offering unapproved medical advice. I am escalating this to a human coordinator to be safe.",
+                "reply": "I want to make absolutely sure you get the best medical advice, so I'm passing your question to our care team. A coordinator will get back to you shortly to help! 😊",
                 "mode": "escalation",
                 "intent": "safety_drift_escalation"
             }
@@ -283,7 +283,7 @@ async def evaluate_hard_stop(
         
         if "ESCALATE" in result:
             return {
-                "reply": "Based on your answer, I am instantly escalating this to the human Control Tower for review. A care coordinator will contact you shortly.",
+                "reply": "Thank you for sharing that. Just to be extra safe, I'm going to have one of our care coordinators review this for you. They will reach out to you shortly to check in and help. 🌸",
                 "mode": "escalation",
                 "intent": "triage_escalation"
             }
@@ -302,7 +302,7 @@ async def evaluate_hard_stop(
         # Fail closed for zero-trust
         await _update_chat_state(user_id, {"waiting_for_triage_reply": False})
         return {
-            "reply": "I encountered an error evaluating your response. Escalating to a human coordinator to be safe.",
+            "reply": "I'm having a little trouble processing that, so I'm connecting you with a care coordinator who can help you better right now.",
             "mode": "escalation",
             "intent": "error_escalation"
         }

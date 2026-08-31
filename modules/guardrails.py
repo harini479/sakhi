@@ -26,6 +26,7 @@ class UserIntent(Enum):
     MEDICAL_FERTILITY = "medical_fertility"      # IVF, IUI, infertility, etc.
     MEDICAL_PREGNANCY = "medical_pregnancy"      # Pregnancy symptoms, care, etc.
     MEDICAL_POSTPARTUM = "medical_postpartum"    # After delivery care
+    MEDICAL_GENERAL = "medical_general"          # General health queries
     EMOTIONAL_SUPPORT = "emotional_support"      # Stress, anxiety, feelings
     CLINIC_INFORMATION = "clinic_information"    # Clinic locations, contacts
     GREETING = "greeting"                        # Hi, hello, thanks
@@ -73,6 +74,14 @@ class IntentDetector:
         "weaning", "solid food", "baby weight", "baby milestone",
         "toddler", "child growth", "child development", "baby sleep",
         "diaper", "baby rash", "colic", "teething", "vaccination", "immunization",
+    ]
+    
+    GENERAL_MEDICAL_KEYWORDS = [
+        "fever", "cold", "cough", "headache", "pain", "diabetes", 
+        "blood pressure", "hypertension", "infection", "symptom", 
+        "disease", "treatment", "medicine", "pill", "tablet", 
+        "surgery", "doctor", "health", "illness", "sick", "virus", 
+        "bacteria", "stomach ache", "injury", "wound"
     ]
     
     EMOTIONAL_KEYWORDS = [
@@ -162,6 +171,7 @@ class IntentDetector:
             UserIntent.MEDICAL_FERTILITY: cls._count_keywords(message_lower, cls.FERTILITY_KEYWORDS),
             UserIntent.MEDICAL_PREGNANCY: cls._count_keywords(message_lower, cls.PREGNANCY_KEYWORDS),
             UserIntent.MEDICAL_POSTPARTUM: cls._count_keywords(message_lower, cls.POSTPARTUM_KEYWORDS),
+            UserIntent.MEDICAL_GENERAL: cls._count_keywords(message_lower, cls.GENERAL_MEDICAL_KEYWORDS),
             UserIntent.EMOTIONAL_SUPPORT: cls._count_keywords(message_lower, cls.EMOTIONAL_KEYWORDS),
             UserIntent.CLINIC_INFORMATION: cls._count_keywords(message_lower, cls.CLINIC_KEYWORDS),
             UserIntent.GREETING: cls._count_keywords(message_lower, cls.GREETING_KEYWORDS),
@@ -202,11 +212,12 @@ class ScopeGuardrails:
     # Base scope definition for Sakhi
     SAKHI_SCOPE = """
 === YOUR SCOPE ===
-You are Sakhi, a supportive companion for:
+You are Sakhi, a supportive medical companion. You are an expert in:
+✓ General health, wellness, and medical advice
 ✓ Fertility and infertility topics (IVF, IUI, PCOS, etc.)
 ✓ Pregnancy care and information
 ✓ Postpartum and newborn care
-✓ Emotional support for fertility/pregnancy journeys
+✓ Emotional support for health journeys
 ✓ Clinic information and appointments
 
 You should NOT answer questions about:
@@ -275,7 +286,7 @@ When user expresses difficult emotions:
         elif intent == UserIntent.EMOTIONAL_SUPPORT:
             return base + cls.EMOTIONAL_GUIDANCE
         
-        elif intent in [UserIntent.MEDICAL_FERTILITY, UserIntent.MEDICAL_PREGNANCY, UserIntent.MEDICAL_POSTPARTUM]:
+        elif intent in [UserIntent.MEDICAL_FERTILITY, UserIntent.MEDICAL_PREGNANCY, UserIntent.MEDICAL_POSTPARTUM, UserIntent.MEDICAL_GENERAL]:
             return base + """
 === CURRENT QUERY TYPE: Medical ===
 - Provide accurate, helpful medical information
@@ -327,13 +338,13 @@ When user expresses difficult emotions:
             (
                 f"Hey, I totally get it - we all have different interests! 😊\n\n"
                 f"While I'm not really equipped to chat about {original_topic}, I'm here as your "
-                f"friend and companion for anything related to fertility, pregnancy, or parenthood.\n\n"
-                f"Is there anything on your mind about your health journey? "
+                f"friend and companion for anything related to your health and wellness.\n\n"
+                f"Is there anything on your mind about your health? "
                 f"I'm always here to listen and help! 💜"
             ),
             (
                 f"I appreciate you sharing that with me! 🌸\n\n"
-                f"My expertise is really in fertility, pregnancy, and parenthood - "
+                f"My expertise is really in general health, fertility, and wellness - "
                 f"that's where I can truly support you best.\n\n"
                 f"But I'm curious - is everything okay? Sometimes we ask random questions "
                 f"when something else is on our mind. If you want to talk about anything, "
@@ -342,7 +353,7 @@ When user expresses difficult emotions:
             (
                 f"That's an interesting question! 😄\n\n"
                 f"I wish I could help with that, but my specialty is being your supportive "
-                f"companion for fertility and pregnancy matters.\n\n"
+                f"medical companion for health matters.\n\n"
                 f"If there's anything weighing on your mind - whether it's treatment questions, "
                 f"emotional support, or just needing someone to listen - I'm right here. "
                 f"What would you like to talk about? 💜"

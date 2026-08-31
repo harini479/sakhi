@@ -172,8 +172,15 @@ async def get_routing_context(phone_number: str, message: str) -> Dict[str, Any]
                 # Post-Care Education Track for their treatment
                 return await process_education_track(user_id, message, active_treatment_desc)
             else:
-                route = "pre-care"
-                injected_context = f"The user is currently recovering from {active_treatment_desc}. Acknowledge their recovery briefly, then address their new question about the newly mentioned treatment."
+                # STRICT GUARDRAIL: Reject if not related to current treatment
+                return {
+                    "reply": f"I can only assist you with questions related to your current treatment ({active_treatment_desc}). I cannot answer questions about other treatments.",
+                    "mode": "post_care_rejected",
+                    "route": "post-care",
+                    "injected_context": None,
+                    "primary_intent": primary_intent,
+                    "active_treatment": active_treatment_desc
+                }
         else:
             route = "pre-care"
             injected_context = "The user has no active treatments. Provide educational information for their new treatment inquiry."

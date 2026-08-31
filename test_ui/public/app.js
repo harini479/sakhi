@@ -303,3 +303,58 @@ messageInput.addEventListener('keypress', (e) => {
         sendMessage();
     }
 });
+
+// Helper to create mock bubbles for hardcoded histories
+function createMockBubble(sender, text) {
+    const div = document.createElement('div');
+    div.className = `message ${sender}`;
+    if (sender === 'user') {
+        div.innerHTML = `
+            <div class="bubble">
+                ${formatWhatsAppText(text)}
+                <div class="timestamp">${getTime()} <i data-lucide="check-check"></i></div>
+            </div>
+        `;
+    } else {
+        div.innerHTML = `
+            <div class="bubble">
+                ${formatWhatsAppText(text)}
+                <div class="timestamp">${getTime()}</div>
+            </div>
+        `;
+    }
+    return div;
+}
+
+// 1. Pre-care (Telugu) - Venkatesh (+911111111111)
+chatHistories['+911111111111'] = [
+    createMockBubble('user', 'namaskaram andi, naku ivf treatment gurinchi konni doubts unnayi'),
+    createMockBubble('bot', 'Namaskaram! Meeku emi doubts unnayo adagandi. Nenu sahayam chesthanu.'),
+    createMockBubble('user', 'treatment ki entha karchu avthundi?'),
+    createMockBubble('bot', 'Treatment karchu mee samasya mariyu avasaramaina treatment type paina adharapaduntundi. Doctor gari tho consultation tarvata meeku exact ga cheppagalamu.')
+];
+
+// 2. Pre-care (Escalate) - Suresh (+912222222222)
+chatHistories['+912222222222'] = [
+    createMockBubble('user', 'I need more information about the treatments, but the answers are too generic.'),
+    createMockBubble('bot', 'I understand you are looking for specific details. However, specific treatment information requires a consultation with our doctor.'),
+    createMockBubble('user', 'This is not helpful. I want to talk to a human right now!'),
+    createMockBubble('bot', 'I am transferring your chat to our support team. A human agent will connect with you shortly.')
+];
+
+// 3. Post-care (Escalate) - Ramesh (+913333333333)
+chatHistories['+913333333333'] = [
+    createMockBubble('bot', 'Hello Ramesh, how are you feeling today after your medication?'),
+    createMockBubble('user', 'I am having severe side effects. My stomach is hurting a lot.'),
+    createMockBubble('bot', 'I am sorry to hear that. Could you rate your pain on a scale of 1 to 10?'),
+    createMockBubble('user', 'It is an 8. This is unacceptable. Put me through to the doctor immediately!'),
+    createMockBubble('bot', 'I understand this is urgent. I am escalating this to our medical team. A doctor will reach out to you immediately.')
+];
+
+// 4. Post-care (Telugu) - Mahesh (+914444444444)
+chatHistories['+914444444444'] = [
+    createMockBubble('bot', 'Namaskaram Mahesh garu, ee roju mee health ela undi?'),
+    createMockBubble('user', 'koncham better ga undi andi, kani inka kasta neerasam ga undi'),
+    createMockBubble('bot', 'Neerasam ga undatam sahajame. Meeru saraina aharam tesukuntunnara?'),
+    createMockBubble('user', 'ha tesukuntunnanu. repatiki taggutundi ani aashistunnanu.')
+];
