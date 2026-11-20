@@ -1,0 +1,297 @@
+Here is a **clean, strict, unambiguous Requirements Document** you can directly give to Antigravity.
+
+This is written so the AI **does not guess, does not hallucinate, and follows deterministic rules only**.
+
+---
+
+# 📄 **Stage A Requirements Document (Structural Creation Engine)**
+
+---
+
+# 1️⃣ Purpose
+
+Build a **deterministic document processing system** that converts raw medical documents into a:
+
+```text
+Structured, hierarchical JSON representation (Tree + Metadata)
+```
+
+This output will be used by downstream systems (RAG / chatbot), so **accuracy and structure are critical**.
+
+---
+
+# 2️⃣ Problem Statement
+
+Medical documents are:
+
+* Unstructured or semi-structured
+* Contain misplaced content (footnotes, appendices)
+* Have inconsistent hierarchy (missing levels, broken headings)
+* Include cross-references (anchors)
+
+If processed naively, this leads to:
+
+* Incorrect parent-child relationships
+* Loss of context
+* Hallucinated or unsafe answers in downstream systems
+
+---
+
+# 3️⃣ Scope
+
+This system must:
+
+✔ Parse documents into structured blocks
+✔ Normalize terminology
+✔ Detect and fix hierarchy gaps
+✔ Prevent incorrect attachment of content
+✔ Re-attach misplaced content correctly
+✔ Produce a validated hierarchical structure
+
+---
+
+# 4️⃣ Inputs
+
+The system must accept:
+
+```json
+{
+  "document_id": "string",
+  "content": "raw text OR pre-parsed blocks"
+}
+```
+
+---
+
+### Input Variants
+
+1. Plain text
+2. PDF extracted text (via Docling/Marker)
+3. Expert-authored structured content
+
+---
+
+# 5️⃣ Outputs
+
+The system must return:
+
+```json
+{
+  "nodes": [
+    {
+      "id": "uuid",
+      "type": "heading | paragraph | footnote",
+      "text": "string",
+      "level": 1,
+      "parent_id": "uuid | null",
+      "children": [],
+      "is_virtual": false,
+      "anchors": [],
+      "materialized_path": "string"
+    }
+  ]
+}
+```
+
+---
+
+# 6️⃣ Functional Requirements
+
+---
+
+## FR1: Block Extraction
+
+* The system must extract ordered blocks:
+
+  * headings (with level)
+  * paragraphs
+  * footnotes
+  * anchor references
+
+* Order must be preserved exactly as in input
+
+---
+
+## FR2: Heading Normalization
+
+* The system must standardize terminology using a synonym table
+* Must store:
+
+  * original text
+  * normalized text
+
+---
+
+## FR3: Hierarchy Gap Detection
+
+* The system must detect missing heading levels
+
+### Rule:
+
+```text
+If current_level - previous_level > 1 → missing level
+```
+
+* The system must insert a **virtual node**:
+
+  * `is_virtual = true`
+  * correct intermediate level
+
+---
+
+## FR4: Holding Pen Mechanism
+
+* The system must NOT immediately attach:
+
+  * footnotes
+  * appendix content
+  * trailing content
+
+* These must be stored in a **holding_pen collection**
+
+---
+
+## FR5: Initial Tree Construction
+
+* The system must build an initial hierarchy using heading levels
+* Paragraphs must attach to nearest valid heading
+* Must use stack-based logic (LIFO)
+
+---
+
+## FR6: Re-Grafting (Critical)
+
+The system must re-attach nodes from the holding pen using:
+
+### Priority Order
+
+1. Anchor matching (explicit reference)
+2. Semantic similarity (text relevance)
+3. Fallback (nearest logical section)
+
+---
+
+## FR7: Parent Mapping
+
+* Every node must have:
+
+  * `parent_id`
+  * valid hierarchical placement
+
+---
+
+## FR8: Path Generation
+
+* Each node must have a deterministic path:
+
+```text
+Root.Section.Subsection.Node
+```
+
+---
+
+## FR9: Structural Validation
+
+The system must validate:
+
+* No orphan nodes (except root)
+* No unresolved virtual nodes
+* No circular parent relationships
+* Every node has valid parent linkage
+
+---
+
+# 7️⃣ Non-Functional Requirements
+
+---
+
+## NFR1: Determinism
+
+* Same input must always produce same output
+* No randomness allowed
+
+---
+
+## NFR2: No Hallucination
+
+* System must NOT infer meaning without rules
+* All decisions must be rule-based or explicitly defined
+
+---
+
+## NFR3: Modularity
+
+* Each module must be independently testable:
+
+  * parser
+  * normalizer
+  * hierarchy fixer
+  * holding pen
+  * tree builder
+  * re-grafting
+  * validator
+
+---
+
+## NFR4: Testability
+
+* Each module must support unit tests
+* Test-first approach is required
+
+---
+
+## NFR5: Performance
+
+* Must handle large documents (1000+ nodes)
+* Must avoid O(n²) operations where possible
+
+---
+
+# 8️⃣ Constraints
+
+* Do NOT attach footnotes during initial parsing
+* Do NOT skip hierarchy validation
+* Do NOT merge nodes without explicit rules
+* Do NOT discard any content
+
+---
+
+# 9️⃣ Error Handling
+
+The system must:
+
+* Stop processing if validation fails
+* Return structured error messages:
+
+```json
+{
+  "error": "ValidationFailed",
+  "details": ["Orphan node detected", "Unresolved virtual node"]
+}
+```
+
+---
+
+# 🔟 Acceptance Criteria
+
+The system is considered complete only if:
+
+* All nodes are correctly placed
+* Footnotes are attached to correct sections
+* No orphan nodes exist
+* No unresolved virtual nodes remain
+* Output is deterministic and consistent
+
+---
+
+# 11️⃣ Definition of Done
+
+✔ All modules implemented
+✔ All tests passing
+✔ Validation passes on sample documents
+✔ Output structure verified
+
+---
+
+
+

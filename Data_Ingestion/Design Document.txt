@@ -1,0 +1,60 @@
+This is the "Antigravity" Blueprint—the ultimate, high-stability architecture for your **Sakhi/IVF** pipeline. It is designed to be "antigravity" because it ensures your data never "falls apart" or loses its context, even when handled by a simple manual script.
+
+Here is the blueprint for **Stage A (Ingestion)**, mapped to your 9-step plan.
+
+---
+
+### **The "Antigravity" Ingestion Blueprint**
+
+#### **1. Layout Parsing (The "Eyes")**
+* **Tool:** Docling (`DocumentConverter`).
+* **Action:** Scan the PDF to identify "Bounding Boxes" for text, tables, and images.
+* **Result:** A JSON object where every line of text has a `font_size` and a `coordinate`.
+
+#### **2. Semantic Normalization (The "Cleaner")**
+* **Action:** Run a script to remove "noise" like Page Numbers ("Page 3/10"), Footers, and duplicate "IVF Clinic Name" headers found on every page.
+* **Manual Rule:** If text is within 20px of the top or bottom of a page, discard it.
+
+#### **3. Hierarchy Inference (The "Architect")**
+* **Action:** Apply a **Font-Size Threshold Map**.
+* **Manual Rules:**
+    * `font_size > 20pt` $\rightarrow$ Level: **Course/Topic (H1)**
+    * `font_size 16pt-20pt` $\rightarrow$ Level: **Module/Section (H2)**
+    * `font_size 12pt-15pt` $\rightarrow$ Level: **Subsection (H3)**
+
+
+#### **4. Holding Pen (The "Waiting Room")**
+* **Action:** Store these identified blocks in a temporary list or "Buffer" before they are linked together.
+
+#### **5. Build Tree (The "Parent Maker")**
+* **Action:** Group all body text that follows an $H3$ (or an $H2$ if $H3$ is missing) until the next header is found.
+* **The 800-Token Parent:** This is where you measure the group. If the text under $H3$ is 800 tokens, this becomes one **Parent Node**.
+
+#### **6. Re-grafting (The "Stitcher")**
+* **Action:** If a table or paragraph was split across Page 4 and Page 5, "stitch" them back into one single string.
+* **Result:** Your 800-token Parent is now a complete, logical medical fact.
+
+#### **7. Final Structure (The "Slicer")**
+* **Action:** **This is the modification step.**
+    * **The Parent:** The 800-token block (the Synthesis).
+    * **The Children:** Use a `RecursiveCharacterTextSplitter` to cut the 800 tokens into **four 200-token chunks**.
+
+
+#### **8. Save Path (The "DNA")**
+* **Action:** For every 200-token chunk, generate a string like: `IVF_Success > Age_35 > Clinical_Stats`.
+* **Manual Step:** Prepend this string to the chunk text so the context is "baked in."
+
+#### **9. Final Check (The "Gatekeeper")**
+* **Action:** Verify that `Child_1` through `Child_4` all share the exact same `parent_id` in your `sakhi_knowledge_nodes` table.
+
+---
+
+### **The Manual "Synthesis Node" Trick**
+Since you aren't using an LLM, your **Synthesis Node** (the title of the parent) is created by taking the **H1 + H2 + H3** and the **First 100 characters** of the text.
+
+> **Example:** "IVF Procedures > Age Over 35 > Success Rates: Clinical studies show that..."
+
+This acts as your "Antigravity" anchor—it gives the LLM enough context to know exactly what the 200-token chunk is about without needing a smart summary.
+
+### **Next Step**
+Would you like me to provide the **Python code for Step 3 (Hierarchy Inference)** that uses Docling to automatically find your $H1$, $H2$, and $H3$ based on font size?

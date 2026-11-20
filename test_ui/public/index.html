@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sakhi Chat - Test UI</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+
+<body>
+    <div class="app-wrapper">
+        <!-- Main Container -->
+        <div class="chat-container">
+            
+            <!-- Left Sidebar (Chat List) -->
+            <div class="sidebar" id="sidebar">
+                <div class="sidebar-header">
+                    <div class="avatar-sm my-avatar">U</div>
+                    <h2>Chats</h2>
+                    <div class="status-indicator online" title="Online"></div>
+                </div>
+                
+                <div class="search-container">
+                    <div class="search-bar">
+                        <i data-lucide="search"></i>
+                        <input type="text" placeholder="Search or start new chat">
+                    </div>
+                </div>
+
+                <div class="chat-list">
+                    <!-- Groups -->
+                    <div class="list-section">GROUPS</div>
+                    <div class="chat-list-item" onclick="switchChat('group_all', 'All Patients Group', '👥', 'Company Group')">
+                        <div class="avatar group-avatar">👥</div>
+                        <div class="chat-info">
+                            <h4>All Patients Group</h4>
+                            <p>Company Group</p>
+                        </div>
+                    </div>
+
+                    <!-- Contacts -->
+                    <div class="list-section">PATIENTS</div>
+
+                    <div class="chat-list-item active" onclick="switchChat('+911111111111', 'Venkatesh', 'V', 'Pre-Care / General Inquiry')">
+                        <div class="avatar bg-blue">V</div>
+                        <div class="chat-info">
+                            <h4>Venkatesh</h4>
+                            <p>Pre-Care (Telugu)</p>
+                        </div>
+                    </div>
+
+                    <div class="chat-list-item" onclick="switchChat('+912222222222', 'Suresh', 'S', 'Pre-Care / Consultation')">
+                        <div class="avatar bg-purple">S</div>
+                        <div class="chat-info">
+                            <h4>Suresh</h4>
+                            <p>Pre-Care (Escalated)</p>
+                        </div>
+                    </div>
+
+                    <div class="chat-list-item" onclick="switchChat('+913333333333', 'Ramesh', 'R', 'Post-Care / Medication')">
+                        <div class="avatar bg-pink">R</div>
+                        <div class="chat-info">
+                            <h4>Ramesh</h4>
+                            <p>Post-Care (Escalated)</p>
+                        </div>
+                    </div>
+
+                    <div class="chat-list-item" onclick="switchChat('+914444444444', 'Mahesh', 'M', 'Post-Care / Follow-up')">
+                        <div class="avatar bg-green">M</div>
+                        <div class="chat-info">
+                            <h4>Mahesh</h4>
+                            <p>Post-Care (Telugu)</p>
+                        </div>
+                    </div>
+
+                    <div class="list-section">NEW TEST PATIENTS (POST-CARE)</div>
+
+                    <div class="chat-list-item" onclick="switchChat('+918888888881', 'GenMed Patient', 'G', 'General Medicine - Initial Assessment')">
+                        <div class="avatar bg-blue">G</div>
+                        <div class="chat-info">
+                            <h4>GenMed Patient</h4>
+                            <p>Initial Assessment</p>
+                        </div>
+                    </div>
+
+                    <div class="chat-list-item" onclick="switchChat('+918888888882', 'IVF Patient', 'I', 'Fertility - IVF Phase')">
+                        <div class="avatar bg-purple">I</div>
+                        <div class="chat-info">
+                            <h4>IVF Patient</h4>
+                            <p>IVF Stimulation Phase</p>
+                        </div>
+                    </div>
+
+                    <div class="chat-list-item" onclick="switchChat('+918888888883', 'IUI Patient', 'U', 'Fertility - IUI Cycle')">
+                        <div class="avatar bg-pink">U</div>
+                        <div class="chat-info">
+                            <h4>IUI Patient</h4>
+                            <p>IUI Cycle</p>
+                        </div>
+                    </div>
+
+                    <div class="chat-list-item" onclick="switchChat('+918888888884', 'Obstetrics Patient', 'O', 'Obstetrics - 1st Trimester')">
+                        <div class="avatar bg-green">O</div>
+                        <div class="chat-info">
+                            <h4>Obstetrics Patient</h4>
+                            <p>First Trimester</p>
+                        </div>
+                    </div>
+
+                    <div class="chat-list-item" onclick="switchChat('+918888888885', 'Pregnancy Patient', 'P', 'Pregnancy - Trimester_1')">
+                        <div class="avatar bg-orange">P</div>
+                        <div class="chat-info">
+                            <h4>Pregnancy Patient</h4>
+                            <p>Trimester_1</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Chat Area -->
+            <div class="chat-area" id="chat-area">
+                <!-- Header -->
+                <header class="chat-header">
+                    <div class="header-left">
+                        <button class="back-btn" id="back-btn" style="display: none;">
+                            <i data-lucide="arrow-left"></i>
+                        </button>
+                        <div class="avatar" id="active-chat-avatar">
+                            <img src="avatar.png" alt="Avatar">
+                        </div>
+                        <div class="header-info">
+                            <h2 id="active-chat-name">Sakhi Pre-Care</h2>
+                            <span id="active-chat-desc">General Inquiry</span>
+                        </div>
+                    </div>
+                    <div class="header-right">
+                        <button class="menu-btn" title="Group Settings" id="group-settings-btn" style="display:none;"><i data-lucide="settings"></i></button>
+                        <button class="menu-btn"><i data-lucide="more-vertical"></i></button>
+                    </div>
+                </header>
+
+                <!-- Message Stream -->
+                <div class="message-stream" id="message-stream">
+                    <!-- Encryption Notice -->
+                    <div class="encryption-banner-container">
+                        <div class="encryption-banner">
+                            <i data-lucide="lock" style="width: 12px; height: 12px; margin-right: 4px;"></i> 
+                            Messages and calls are end-to-end encrypted. No one outside of this chat, not even Medcy, can read or listen to them.
+                        </div>
+                    </div>
+                    <!-- Dynamic Messages will be injected here -->
+                </div>
+
+                <!-- Typing Indicator -->
+                <div class="typing-indicator" id="typing-indicator" style="display: none;">
+                    <div class="bubble bot">
+                        <div class="dots">
+                            <span></span><span></span><span></span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Input Area -->
+                <footer class="chat-input-area">
+                    <button class="attach-btn" title="Attach (Max 5MB)"><i data-lucide="paperclip"></i></button>
+                    <input type="text" id="message-input" placeholder="Type a message" autocomplete="off" autofocus>
+                    <button id="send-btn" class="send-btn">
+                        <i data-lucide="send"></i>
+                    </button>
+                </footer>
+            </div>
+        </div>
+    </div>
+
+    <!-- Context Menu for Message Deletion -->
+    <div id="context-menu" class="context-menu" style="display: none;">
+        <div class="context-menu-item" id="btn-delete-for-me">
+            <i data-lucide="trash-2"></i> Delete for me
+        </div>
+        <div class="context-menu-item" id="btn-delete-for-everyone">
+            <i data-lucide="trash-2"></i> Delete for everyone
+        </div>
+    </div>
+
+    <!-- Group Settings Modal -->
+    <div id="group-modal" class="modal" style="display: none;">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Group Settings</h2>
+                <button id="close-modal-btn" style="background:none; border:none; cursor:pointer;"><i data-lucide="x"></i></button>
+            </div>
+            <div class="modal-body">
+                <p style="margin-bottom: 15px; font-size:14px; color:#666;">Change group name, view participants, kick members, and add new members.</p>
+                <div style="display:flex; gap:10px;">
+                    <input type="text" value="All Patients Group" style="flex:1; padding:8px; border:1px solid #ccc; border-radius:4px;" />
+                    <button style="background:#00a884; color:white; border:none; padding:8px 16px; border-radius:4px; cursor:pointer;">Save</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Initialize Lucide Icons -->
+    <script>
+        lucide.createIcons();
+    </script>
+    <script src="app.js"></script>
+</body>
+
+</html>
