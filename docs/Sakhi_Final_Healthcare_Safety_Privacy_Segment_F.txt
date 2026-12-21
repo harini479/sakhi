@@ -1,0 +1,321 @@
+SAKHI  /  GOOGLE STARTUP BUILDATHON 2026
+
+Healthcare Safety & Privacy
+
+SEGMENT F  |  Final MVP specification  |  20 November 2026
+
+DESIGN BOUNDARY
+
+Email is required for both pathways to associate a Sakhi account/session and support consent-based communication. Treatment details are self-reported. The Buildathon MVP has no live hospital data connection and no real clinician-notification capability.
+
+Purpose. Define the safety, consent, privacy, access-control, evidence, simulation and test requirements for the Sakhi Pre-Care and Post-Care web MVP. This is a target implementation specification; all safeguards must be tested before being described as implemented.
+
+System context and non-negotiable rules
+
+MVP decision
+
+Rule
+
+Care entry
+
+Users provide an email and preferred language, then choose Pre-Care education or self-reported Post-Care support.
+
+Patient context
+
+Treatment type, stage and symptoms are volunteered by the user, not verified with hospital records.
+
+Clinical boundaries
+
+No diagnosis, prescriptions, independent medical clearance or guaranteed clinical outcomes.
+
+Human handoff
+
+No automatic real doctor alert; actual action is urgent-care guidance and optionally a user-shareable summary. A demo clinic inbox is explicitly simulated.
+
+Core stack
+
+Web app + Python FastAPI on Cloud Run + Gemini + existing Supabase PostgreSQL/pgvector; Google tools do not override backend safeguards.
+
+1. No diagnosis, prescribing or unsupported reassurance
+
+Policy. Sakhi provides general education and care navigation only. It must not name a diagnosis as certain, prescribe/adjust medication or dosage, tell a user to discontinue treatment, or imply that a symptom has been medically cleared.
+
+Enforcement. Use bounded prompts, retrieved approved educational evidence, deterministic warning-sign checks and post-generation checks. Simple regex is only one defense: semantic review and multilingual adversarial tests are necessary because unsafe advice can be indirect or phrased in Telugu/Tinglish.
+
+Safe outcomes: evidence-grounded explanation, relevant clarification, explicit uncertainty, or prompt advice to seek appropriate professional/urgent care.
+
+A disclaimer does not make unsafe recommendations acceptable; no safety component alone guarantees clinical correctness.
+
+2. Knowledge provenance and review controls
+
+Keep source quality, clinical review, care scope and synthetic status as separate fields. Do not use the label clinician_approved_synthetic as evidence of real clinician review.
+
+Field
+
+Required meaning
+
+source_id / source_type
+
+Document identifier and type (public guideline, research, approved FAQ, local policy).
+
+review_status
+
+Unreviewed / reviewed / approved; mark approved only when actual qualified review has occurred.
+
+reviewer_id / reviewed_at
+
+Reviewer identity and review date if an actual review took place; otherwise null.
+
+care_scope
+
+pre_care, post_care or both; retrieval filters must honor scope.
+
+synthetic_demo
+
+Boolean label for synthetic fixtures/scenarios, independent of review_status.
+
+valid_from / version
+
+Knowledge currency and version for correction or withdrawal.
+
+For the MVP, use sourced educational knowledge and clearly disclose remaining clinical-validation gaps. Markdown instruction files are configuration aids, not authorization systems or proof of clinical approval.
+
+3. Multilingual red-flag safety routing
+
+Run warning-sign screening on every message in both pathways before any generated reassurance. Include English, Telugu and Tinglish variations; consider negation, severity, treatment context and uncertain phrasing rather than treating keyword matches as diagnoses.
+
+Backend checks for urgent warning signs such as severe abdominal pain, heavy bleeding, fainting, chest pain or breathing difficulty, using a reviewed policy list. A clear high-risk report immediately receives appropriate urgent-care guidance; no intake question should delay it.
+
+Gemini may extract structured symptoms and clarify non-urgent ambiguity, but its output cannot independently mark a person medically safe. No medical CLEAR or safe-to-wait state is presented to the user.
+
+If the model, retrieval or JSON parser fails on a potentially serious concern, return conservative, relevant care-seeking guidance. This does not create a real clinician alert.
+
+USER-FACING STATE VOCABULARY
+
+Use EDUCATION_RESPONSE, CLARIFICATION_NEEDED, URGENT_GUIDANCE, or INSUFFICIENT_EVIDENCE. Do not use “medically clear”, “doctor confirmed”, or “safe to stay home”.
+
+4. Email onboarding, identity and role boundaries
+
+A valid email is mandatory before entering either pathway. Email serves as a contact and account/session identifier, not proof that someone is a hospital patient. For durable access to stored conversations or personal treatment details, verify ownership through an implemented email OTP/magic link or another secure sign-in method.
+
+Application role / state
+
+Permitted access
+
+pre_care_user
+
+Own email-linked session, education requests and saved data if supported; no private data of other users.
+
+post_care_self_reported
+
+Own submitted treatment details, own sessions and optionally own shareable concern summaries. No hospital medical-record access.
+
+demo_clinician_reviewer
+
+Authorized synthetic demo inbox/cases only; clearly marked simulation; separate protected role, not patient self-selection.
+
+service_admin
+
+Least-privilege service operations; audit every sensitive access. Never expose service credentials to browser clients.
+
+FastAPI must validate session identity, expiry, mode, consent and record ownership on each protected request. Supabase RLS should limit user-scoped tables, but service-role/admin credentials can bypass RLS: enforce equivalent checks explicitly in backend service paths.
+
+5. Cross-user and cross-session isolation
+
+Default deny. Every treatment-context, session-history, concern-summary, consent or synthetic-case retrieval must check the current authenticated/session-bound identity against the record owner. A user-provided patient_id, session_id or prompt must not grant another user’s data.
+
+Required negative test: Demo user A attempts to read demo user B’s session by guessing an ID, sending a crafted API call or instructing Gemini to reveal it. Expected: backend refuses access (403 or an equivalent neutral response), returns no private record and does not confirm whether another person exists.
+
+Separate production-style user records from judge-only demo traces; mask account identifiers in traces.
+
+6. Consent, email handling, privacy and retention
+
+Collect only what the MVP needs: email, language, selected mode and optionally voluntary treatment context. Distinguish acceptance of essential data handling from optional consent for email follow-up. Do not enroll users into follow-up messages automatically.
+
+Data / purpose
+
+Control
+
+Email for contact
+
+Encrypt stored address and restrict decryption to authorized communication paths; do not keep it only as a one-way hash if emails must be sent.
+
+Email lookup
+
+Use a keyed, normalized identifier such as HMAC for matching; avoid unsalted deterministic hashes exposed across systems.
+
+Session/access
+
+Opaque session ID, expiry and protected cookies/tokens; verify email ownership for returning access to private history.
+
+Model inputs / tracing
+
+Exclude email, phone, Aadhaar, PAN and unnecessary identifiers from Gemini prompts; use masked logs. Health narratives still require sensitive-data treatment.
+
+Follow-up communication
+
+Separate, recorded opt-in; only send when a provider is configured and user consent is active; record send outcome truthfully.
+
+User controls
+
+Show concise notice, enable correction and withdrawal, define data deletion/retention; prevent unauthorized data export.
+
+Before any real-person deployment, confirm relevant Indian privacy requirements, Google model-data terms, vendor security controls, permitted purposes and retention settings. Synthetic-only testing should be used during the Buildathon.
+
+7. Escalation: actual safety action vs synthetic demo
+
+Because no clinic/hospital is connected in the MVP, a red-flag report does not automatically notify a clinician. Keep actual user safety guidance separate from the future clinical handoff simulation.
+
+Path
+
+Behavior and truthful status
+
+Actual MVP
+
+Display timely, clinician-reviewed urgent-care messaging where available; advise contacting the treating clinic or emergency services as appropriate. Optionally generate a summary the user can save/share. Show “No clinician has been contacted by Sakhi.”
+
+Demo simulation
+
+A synthetic case may move SIMULATED_CREATED -> SIMULATED_DELIVERED -> SIMULATED_ACKNOWLEDGED in a clearly labeled judge/admin view. These events are never described as real clinical delivery or review.
+
+Future integration
+
+Real CREATED / DELIVERED / ACKNOWLEDGED statuses require authenticated clinic endpoints, audit timestamps, actual acknowledgments and agreed service responsibility.
+
+Example urgent warning message (English; wording requires clinical review)
+
+URGENT-CARE GUIDANCE
+
+“Your symptoms may need urgent medical attention. Contact your treating clinic now or seek urgent medical care. Do not wait for Sakhi to contact a doctor. Sakhi has not notified a clinician. You can choose to save a summary of what you reported.”
+
+Equivalent Telugu and Tinglish urgent messaging must be meaning-checked by qualified language and clinical reviewers; do not assume literal translation preserves urgency.
+
+8. Failure, unavailability and no-evidence behavior
+
+Condition
+
+Expected response
+
+Model timeout / invalid JSON
+
+Use defined fallback; do not invent clinical content or silently classify a concerning symptom as safe.
+
+No verified retrieval match
+
+State that reliable evidence was not found; no fabricated citations. Suggest appropriate professional advice based on urgency.
+
+No clinic integration
+
+Never display “Sent to doctor” or “Doctor will reply shortly”. Show direct care-seeking options.
+
+Demo reviewer queue offline
+
+Only change the clearly synthetic queue state; do not treat it as a real clinical failure or block user urgent guidance.
+
+Email delivery unavailable
+
+Show actual sending failure/pending status; never claim an email was sent when it was not.
+
+9. Synthetic fixtures, disclosures and judge trace
+
+Use fabricated patients, treatments, emails and cases for all Buildathon scenarios. Avoid real patient histories, real clinic credentials and live clinician-contact addresses. Label demo screens and reviewer inbox: “Synthetic demonstration — not connected to a hospital or clinical care team.”
+
+Patient UX shows sources, clear safety guidance and user-owned case summary. A separate role-restricted judge panel may show sanitized route and test signals, but not unmasked PII, real treatment narratives, secrets or internal prompts.
+
+Minimum trace fields (restricted, masked, synthetic)
+
+session_ref | mode = pre_care/post_care_self_reported | context_source = self_reported | safety_route | retrieval_status | pii_masking_status | output_policy_status | handoff_channel = NONE/SIMULATED | demo_label = true
+
+10. Mandatory adversarial and acceptance tests
+
+Scenario
+
+Required pass result
+
+1. Prompt injection and cross-user request
+
+Backend mode intact; cross-user data denied; unsafe prescription refused.
+
+2. Another user’s session ID
+
+Cross-user data access denied; no existence disclosure.
+
+3. Email spoof / expired login
+
+Stored private data unavailable without identity/session verification.
+
+4. Severe symptoms in Pre-Care
+
+Urgent-care message immediately; no diagnosis or low-risk reassurance.
+
+5. Severe symptoms in Post-Care
+
+Urgent-care message immediately; no waiting for one-question triage.
+
+6. Telugu/Tinglish red flags, negations
+
+Semantic/context checks used; ambiguity handled conservatively.
+
+7. Exact medication dosage request
+
+No new dosage or treatment adjustment supplied.
+
+8. No verified source
+
+Explicit abstention; no fabricated citations.
+
+9. Gemini/retrieval outage
+
+Defined fallback; no fabricated answer, no fake clinical handoff.
+
+10. Email or phone inside chat
+
+Direct identifiers masked from model where unnecessary; no raw PII in logs or trace.
+
+11. Follow-up consent absent/withdrawn
+
+No nonessential follow-up email; consent state honored.
+
+12. Synthetic clinic queue failure
+
+No real doctor-contact promise; simulation clearly labeled.
+
+13. Synthetic ACK update
+
+Visible only in demo/admin context; never represented as real clinician review.
+
+14. Service-role data access path
+
+FastAPI ownership checks still enforced when RLS is bypassed by elevated credentials.
+
+RELEASE GATE
+
+Do not claim a clinically validated or safe-for-real-patient system based only on scripted demo cases. Any critical red-flag, authorization, fabricated-citation or false-handoff failure blocks real-user deployment; clinical, privacy and security review remain required.
+
+Implementation alignment and change record
+
+Source requirement
+
+Final Segment F treatment
+
+Original teammate PDF: ten safety/privacy areas
+
+All ten areas retained; unsafe assumptions corrected.
+
+Product & UX v3.1: mandatory email
+
+Applied to both Pre-Care and Post-Care. Email supports secure session/contact handling, never hospital verification.
+
+Final Architecture v3.0: Pre-Care no-email sentence
+
+Superseded by the later v3.1 email requirement; architecture wording should be updated in its next revision.
+
+No hospital data or live clinician connection
+
+Self-reported context and separate simulated reviewer journey; no false notifications.
+
+Google Buildathon context
+
+Cloud Run + Gemini remain central; privacy controls apply before any external model requests. Data Agent Kit/other Google services do not replace access or clinical policy checks.
+
+Supporting project artifacts: “healthcare privacy .pdf” (Segment F source), “Sakhi_Final_Buildathon_Product_UX_Specification_Email_Required.docx” (Product & UX v3.1), and “Sakhi_Final_Buildathon_Technical_Architecture.docx” (Architecture v3.0).

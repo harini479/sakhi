@@ -73,7 +73,7 @@ async def process_symptom_track(
         logger.warning(f"RPC match_clinical_rules failed or not found, falling back to direct select: {e}")
         # Fallback: direct select
         filters = f"treatment_stage=eq.{treatment_stage}"
-        rules = await async_supabase_select("sakhi_clinical_rules", select="*", filters=filters)
+        rules = await async_supabase_select("opdesk_sakhi_clinical_rules", select="*", filters=filters)
         
         # Fallback Python-side vector matching
         if isinstance(rules, list) and query_embedding:
@@ -175,7 +175,7 @@ async def process_education_track(
         logger.warning(f"RPC match_medical_knowledge failed, falling back to direct select: {e}")
         # Fallback: direct select
         filters = f"category=eq.{category}"
-        docs = await async_supabase_select("sakhi_medical_knowledge", select="*", filters=filters)
+        docs = await async_supabase_select("opdesk_sakhi_medical_knowledge", select="*", filters=filters)
         
         # Fallback Python-side vector matching
         if isinstance(docs, list) and query_embedding:

@@ -17,6 +17,7 @@ from modules.text_utils import (
 )
 from modules.hybrid_search import hybrid_search_query, format_hybrid_context
 from modules.concurrency import guarded_llm_call
+from modules.rag_fallback import build_chunk_fallback
 
 # Load env variables (ensure .env is loaded)
 load_dotenv()
@@ -690,7 +691,9 @@ async def classify_message(message: str, history: List[Dict[str, Any]] = None) -
                 
     except Exception as e:
         logger.error(f"Classification error: {e}")
-        signal = "SMALLTALK" # Fail safe
+        normalized = (message or "").strip().lower()
+        casual_greetings = {"hi", "hello", "hey", "hii", "hiii", "namaste", "thanks", "thank you", "bye", "ok", "okay"}
+        signal = "SMALLTALK" if normalized in casual_greetings else "MEDICAL"
 
     return {
         "language": detected_lang,
@@ -785,7 +788,14 @@ async def generate_smalltalk_response(
 
     except Exception as e:
         logger.error(f"Smalltalk gen error: {e}")
-        return "I am sorry, I am having trouble thinking right now."
+        fallback_reply, chunks = await build_chunk_fallback(
+            prompt,
+            target_lang=target_lang,
+            user_name=user_name,
+        )
+        if chunks:
+            return fallback_reply
+        return f"Hello{' ' + safe_name if safe_name else ''}! How can I support you with fertility, pregnancy, or parenting today?"
 
 async def generate_medical_response(
     prompt: str,
@@ -799,7 +809,12 @@ async def generate_medical_response(
     
     # 1. RAG Retrieval (Hybrid)
     t_rag_s = time.time()
-    kb_results, best_score = await hybrid_search_query(prompt)
+    kb_results: List[dict] = []
+    best_score = 0.0
+    try:
+        kb_results, best_score = await hybrid_search_query(prompt)
+    except Exception as e:
+        logger.error(f"Hybrid RAG retrieval error: {e}")
     t_rag_e = time.time()
     
     context_text = format_hybrid_context(kb_results, best_score)
@@ -893,7 +908,12 @@ async def generate_medical_response(
 
     except Exception as e:
         logger.error(f"Medical gen error: {e}")
-        return "I encountered an error processing your medical query.", []
+        return await build_chunk_fallback(
+            prompt,
+            existing_chunks=kb_results,
+            target_lang=target_lang,
+            user_name=user_name,
+        )
 
 
 # =============================================================================

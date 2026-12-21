@@ -47,13 +47,13 @@ TEST_USERS = [
 async def create_users():
     for user in TEST_USERS:
         encoded_mobile = urllib.parse.quote(user['mobile'])
-        existing = await async_supabase_select("sakhi_clinic_patients", filters=f"mobile=eq.{encoded_mobile}")
+        existing = await async_supabase_select("opdesk_sakhi_clinic_patients", filters=f"mobile=eq.{encoded_mobile}")
         if existing:
             patient_id = existing[0]['id']
             print(f"Patient {user['mobile']} already exists.")
         else:
             patient_id = str(uuid.uuid4())
-            await async_supabase_insert("sakhi_clinic_patients", {
+            await async_supabase_insert("opdesk_sakhi_clinic_patients", {
                 "id": patient_id,
                 "name": user["name"],
                 "mobile": user["mobile"],
@@ -64,10 +64,10 @@ async def create_users():
             })
             print(f"Created patient {user['mobile']}")
         
-        existing_treatments = await async_supabase_select("sakhi_clinic_treatments", filters=f"patient_id=eq.{patient_id}")
+        existing_treatments = await async_supabase_select("opdesk_sakhi_clinic_treatments", filters=f"patient_id=eq.{patient_id}")
         if not existing_treatments:
             treatment_id = str(uuid.uuid4())
-            await async_supabase_insert("sakhi_clinic_treatments", {
+            await async_supabase_insert("opdesk_sakhi_clinic_treatments", {
                 "id": treatment_id,
                 "patient_id": patient_id,
                 "clinic_id": CLINIC_ID,

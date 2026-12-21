@@ -17,7 +17,7 @@ STEP_COMPLETE = "complete"
 async def _get_chat_state(user_id: str) -> dict:
     """Retrieve the chat state from sakhi_chat_states table."""
     try:
-        rows = await async_supabase_select("sakhi_chat_states", select="context", filters=f"user_id=eq.{user_id}")
+        rows = await async_supabase_select("opdesk_sakhi_chat_states", select="context", filters=f"user_id=eq.{user_id}")
         if rows and isinstance(rows, list) and len(rows) > 0:
             val = rows[0].get("context")
             # Ensure we return a dict, even if DB has None/null
@@ -32,16 +32,16 @@ async def _get_chat_state(user_id: str) -> dict:
 async def _update_chat_state(user_id: str, context: dict):
     """Update or insert the chat state in sakhi_chat_states table."""
     # Check if exists
-    rows = await async_supabase_select("sakhi_chat_states", select="user_id", filters=f"user_id=eq.{user_id}")
+    rows = await async_supabase_select("opdesk_sakhi_chat_states", select="user_id", filters=f"user_id=eq.{user_id}")
     if rows:
         match = f"user_id=eq.{user_id}"
         # We merge with existing context ideally, but here we can just overwrite or merge
         # For safety, let's fetch current, merge, and save
         current = await _get_chat_state(user_id)
         current.update(context)
-        return await async_supabase_update("sakhi_chat_states", match, {"context": current})
+        return await async_supabase_update("opdesk_sakhi_chat_states", match, {"context": current})
     else:
-        return await async_supabase_insert("sakhi_chat_states", {"user_id": user_id, "context": context})
+        return await async_supabase_insert("opdesk_sakhi_chat_states", {"user_id": user_id, "context": context})
 
 async def handle_lead_flow(user_id: str, message: str, user_profile: Dict[str, Any]) -> Dict[str, Any]:
     """
@@ -157,4 +157,4 @@ async def _save_lead_to_db(data: Dict[str, str], added_by_user_id: str):
         "source": "Whatsapp-Sakhi",
         # "assigned_to_user_id": added_by_user_id, # Removed to avoid FK violation if user is not in sakhi_clinic_users
     }
-    return await async_supabase_insert("sakhi_clinic_leads", payload)
+    return await async_supabase_insert("opdesk_sakhi_clinic_leads", payload)

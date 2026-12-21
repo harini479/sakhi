@@ -47,7 +47,7 @@ async def create_escalation(
         if conversation_context:
             data["conversation_context"] = conversation_context
 
-        inserted = await async_supabase_insert("sakhi_escalations", data)
+        inserted = await async_supabase_insert("opdesk_sakhi_escalations", data)
         if isinstance(inserted, list) and inserted:
             logger.info(f"Escalation created: {inserted[0].get('id')} reason={reason}")
             return inserted[0]

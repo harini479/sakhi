@@ -12,7 +12,7 @@ logger = logging.getLogger(__name__)
 
 # TABLE CONSTANTS
 # We divert to a dedicated table for encrypted logs to avoid polluting legacy plaintext tables
-ENCRYPTED_TABLE = "sakhi_encrypted_chats"
+ENCRYPTED_TABLE = "opdesk_sakhi_encrypted_chats"
 
 def _save_message(user_id: str, message: str, lang: str, message_type: str, chat_id: str | None = None):
     """

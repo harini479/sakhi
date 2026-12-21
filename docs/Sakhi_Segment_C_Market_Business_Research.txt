@@ -1,0 +1,261 @@
+TEAM SAKHI  /  GOOGLE STARTUP BUILDATHON INDIA 2026
+
+Segment C | Market & Business Viability
+
+Market landscape  •  competitor analysis  •  business hypotheses  •  validation roadmap
+
+Executive position
+
+Sakhi is a proposed multilingual, clinic-connected AI care-navigation companion within the broader JanmaSethu ecosystem. The Buildathon MVP remains web-only and focused on two pathways: Pre-Care educational support using approved knowledge, and Post-Care support for verified patients through authorized treatment context, clinician-defined safety policies, and traceable human escalation. Appointment booking, WhatsApp automation, and Digital OP Desk are outside this MVP.
+
+Commercial thesis (hypothesis): a fertility clinic or specialist provider could fund a governed patient-facing support experience. The business must prove incremental patient value and acceptable clinical risk before any claim of commercial viability.
+
+1 | Market definition and opportunity
+
+The relevant initial segment is fertility / reproductive-health providers seeking patient education and continuity support, not the entire Indian healthcare or IVF services market.
+
+Market indicator
+
+Reported estimate
+
+Interpretation / limitation
+
+India IVF market
+
+~US$1.4 billion (2026 industry estimate)
+
+Represents treatment/services industry, NOT Sakhi software TAM.
+
+Annual IVF cycles
+
+~200,000–250,000 (estimate)
+
+Activity indicator; not a count of paying software users.
+
+IVF clinics
+
+2,000+ (industry estimate)
+
+Requires reconciliation with official ART registration records.
+
+2030 IVF cycles
+
+~400,000 (projection)
+
+Forward-looking scenario, not guaranteed growth.
+
+ABHA accounts
+
+97.61 crore+ (17 Sep 2026)
+
+Digital health readiness proxy, not adoption or demand for Sakhi.
+
+Linked health records
+
+119.95 crore+ (17 Sep 2026)
+
+Does not imply access or ABDM integration for Sakhi.
+
+Registered healthcare facilities
+
+5.78 lakh+ (17 Sep 2026)
+
+Not all are suitable target buyers.
+
+Registered professionals
+
+11 lakh+ (17 Sep 2026)
+
+Not addressable subscriptions.
+
+Source notes: the IVF figures were reported in Business Standard (22 July 2026) as industry estimates; ABDM values were reported by the Government of India as of 17 September 2026 [1–3]. Verify exact definitions and reporting dates before using them in public presentation slides.
+
+2 | Competitor and alternative landscape
+
+Alternative
+
+Established offering / strength
+
+Sakhi opportunity to test
+
+Flo
+
+Cycle / fertility tracking and reproductive-health education
+
+Controlled clinic-specific knowledge and care-context workflow.
+
+Mylo
+
+Pregnancy / parenting content, community and expertise
+
+Evidence-grounded conversation plus clinical policy integration.
+
+Healofy
+
+Maternity content with personalization and language-oriented experiences
+
+Explicit safety boundaries and authenticated escalation.
+
+Practo
+
+Provider discovery, consultations, appointments and communication
+
+Clinic-governed education and safety navigation rather than marketplace flow.
+
+Search and general AI
+
+Broad, convenient access to information
+
+Approved-source retrieval, authorized data boundaries, auditable handoff.
+
+Clinician education / helplines
+
+Trusted professionals, locally contextual support
+
+Potential supplementary access, not replacement of clinical services.
+
+Important: these are high-level comparisons based on public product descriptions [4–7], not full feature audits. An undocumented feature must not be represented as definitively absent from a competitor.
+
+3 | Positioning and differentiation
+
+Proposed differentiator: approved educational knowledge + natural-language multilingual interface + authorized patient-context access + clinician-defined safety routing + observable handoff states. Any defensible advantage depends on implementation and comparative testing. “First AI healthcare companion” or “only multilingual solution” are not credible claims.
+
+Dimension
+
+Pre-Care
+
+Post-Care
+
+Primary user
+
+General information seeker
+
+Verified patient receiving treatment
+
+Core job
+
+Understand approved general information
+
+Navigate treatment-related concern safely
+
+Data policy
+
+Approved educational content
+
+Patient-specific information only after authorization
+
+Boundary
+
+No diagnosis or prescription; urgent safety rules still apply
+
+Rule-first red flags; no model-only clinical clearance
+
+Target metric
+
+Comprehension, factual grounding, abstention
+
+Critical safety misses, access controls, escalation delivery / acknowledgment
+
+4 | Customer, payer and model
+
+User: a person seeking information or a verified patient. Potential buyer/payer: fertility clinic, specialist hospital, or healthcare network. Clinical authority: responsible clinicians approving knowledge and escalation rules. Initial model to investigate: B2B2C, where the healthcare provider funds a governed patient-facing service.
+
+Commercial model
+
+Potential strength
+
+Constraint
+
+B2B clinic subscription
+
+Predictable recurring revenue; aligns with clinic ownership
+
+Needs proof of ROI and predictable support/compliance cost
+
+B2B2C provider partnership
+
+Clinic controls approved content and escalation
+
+Integration, staff adoption and accountability complexity
+
+Direct consumer subscription
+
+Easy access to educational channel
+
+Harder differentiation; avoid paywalling essential safety advice
+
+5 | Illustrative revenue model — NOT a forecast
+
+Annual recurring revenue = eligible clinics × adoption rate × monthly fee × 12. Pure illustration: 1,000 suitable clinics × 5% uptake × INR 15,000/month × 12 = INR 90,00,000/year. This is a sensitivity example, not validated pricing, clinic availability, payer intent, profitability, or TAM. Before claiming a market size, obtain verified eligible-clinic counts, buying criteria, procurement conversion rates, and cost-to-serve.
+
+6 | Commercial value and pilot design
+
+Value propositions to test: patients better understand approved treatment information; repetitive educational questions are handled more consistently; concerns are routed into accountable clinical workflows; unresolved questions become visible for content review. Do not claim reduced emergency visits, reduced clinician workload, increased bookings, or better health outcomes without measured evidence.
+
+Proposed controlled pilot: one partner fertility clinic with designated clinical reviewers and care coordinator; begin with synthetic safety/security testing and clinical review before any real-patient deployment. For a subsequent limited pilot, measure comprehension and answer fidelity, unknown-question abstentions, critical safety misses, identity/access failures, escalation delivery and acknowledgment, clinician effort, and cost per interaction. A 30-day operational pilot is a proposal, not an existing result.
+
+7 | Critical risks and open evidence
+
+Risk or evidence gap
+
+Required action
+
+Patient harm from incorrect guidance
+
+Clinical review, strict escalation policy, human accountability
+
+Consent, privacy, cross-patient exposure
+
+Authentication, RBAC, data minimization, audit and security tests
+
+Unverified market size / demand
+
+Interview clinics; build a qualified prospect universe
+
+No willingness-to-pay evidence
+
+Test concrete pricing and procurement conditions with buyer stakeholders
+
+Unknown integration and clinical operations cost
+
+Model deployment, escalation staffing, monitoring and support
+
+Competition and low differentiation
+
+Run task-based comparisons against existing channels
+
+Regulatory obligations
+
+Obtain legal / clinical advice for Indian ART and data-protection requirements
+
+8 | Judge-ready commercial narrative
+
+“We are beginning with a narrow but consequential problem: people need understandable information before care, while verified patients need a different, safety-first form of support during treatment. Sakhi proposes to connect those experiences using multilingual, approved knowledge and clinic-governed workflows. Our initial potential buyer is the fertility provider, not every consumer in the healthcare market. We are validating clinical safety, user comprehension and clinic willingness to adopt before making scale or outcome claims.”
+
+9 | Evidence status and next decisions
+
+Supported direction: fertility-care and digital-health ecosystems exist; established consumer and provider alternatives serve adjacent needs.
+
+Product hypothesis: the combined, clinic-governed Pre-Care/Post-Care workflow creates incremental value.
+
+Not validated: clinic willingness to pay, pricing, clinical outcome improvement, staff-time savings, scalable unit economics, and full clinical/regulatory compliance.
+
+Immediate decisions: shortlist clinic personas, conduct buyer discovery, specify pilot governance, and define cost and evaluation thresholds.
+
+Sources and further verification
+
+[1] Business Standard (22 July 2026), industry reporting on India IVF sector and cycle estimates. https://www.business-standard.com/
+
+[2] National ART & Surrogacy Registry, India, facility-registration listings. https://registry.artsurrogacy.gov.in/
+
+[3] Government of India, Ayushman Bharat Digital Mission progress release (figures as of 17 September 2026). https://pib.gov.in/ ; https://abdm.gov.in/
+
+[4] Flo official product overview. https://help.flo.health/hc/en-us/articles/4406825500052-What-is-Flo
+
+[5] Mylo official platform. https://mylofamily.com/parenting
+
+[6] Healofy official content overview. https://healofy.com/pages/content
+
+[7] Practo official health app. https://www.practo.com/health-app
+
+[8] Assisted Reproductive Technology (Regulation) Act, 2021, Government of India. https://www.indiacode.nic.in/

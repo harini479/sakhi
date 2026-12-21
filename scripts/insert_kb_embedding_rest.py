@@ -9,7 +9,7 @@ from supabase_client import supabase_select, supabase_update
 from rag import generate_embedding
 
 # Step 1: Fetch all rows
-rows = supabase_select("sakhi_bot_knowledge", "*")
+rows = supabase_select("opdesk_sakhi_bot_knowledge", "*")
 
 print("\n================ RAW RESPONSE FROM SUPABASE ================")
 print(rows)
@@ -37,7 +37,7 @@ for row in rows_to_update:
     match = f"kb_id=eq.{kb_id}"
     data = {"embedding": emb}
 
-    resp = supabase_update("sakhi_bot_knowledge", match, data)
+    resp = supabase_update("opdesk_sakhi_bot_knowledge", match, data)
     print("Updated row:", resp)
 
 print("All embeddings updated!")

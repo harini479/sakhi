@@ -21,7 +21,7 @@ async def save_user_answer(user_id: str, question_key: str, selected_options: Li
         "selected_options": selected_options,
     }
 
-    return await async_supabase_insert("sakhi_users_answer", payload)
+    return await async_supabase_insert("opdesk_sakhi_users_answer", payload)
 
 
 async def save_bulk_answers(user_id: str, answers: List[dict]) -> Tuple[int, List]:

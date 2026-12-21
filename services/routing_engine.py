@@ -42,7 +42,7 @@ async def _get_patient_details(phone_number: str) -> Dict[str, Any]:
         try:
             encoded = urllib.parse.quote(cand)
             rows = await async_supabase_select(
-                table="sakhi_clinic_patients", 
+                table="opdesk_sakhi_clinic_patients", 
                 select="id, assigned_doctor_id, name, clinic_id", 
                 filters=f"mobile=eq.{encoded}"
             )
@@ -57,7 +57,7 @@ async def _get_patient_timeline(patient_id: str) -> List[Dict[str, Any]]:
     """Fetch the recent timeline for the patient."""
     try:
         rows = await async_supabase_select(
-            table="sakhi_clinic_patient_timeline_view", 
+            table="opdesk_sakhi_clinic_patient_timeline_view", 
             select="*", 
             filters=f"patient_id=eq.{patient_id}"
         )

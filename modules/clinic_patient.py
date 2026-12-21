@@ -34,7 +34,7 @@ async def get_patient_clinics(user_id: str) -> list[dict]:
             return []
 
         rows = await async_supabase_select(
-            "sakhi_clinic_patients",
+            "opdesk_sakhi_clinic_patients",
             select="id,clinic_id,assigned_doctor_id,status,clinics(name)",
             filters=f"mobile=like.*{short_phone}*&status=eq.Active",
         )
@@ -61,13 +61,13 @@ async def get_patient_doctor(user_id: str, clinic_id: str) -> Optional[dict]:
             return None
 
         rows = await async_supabase_select(
-            "sakhi_clinic_patients",
-            select="assigned_doctor_id,sakhi_clinic_users!sakhi_clinic_patients_assigned_doctor_id_fkey(id,first_name,last_name,specialization,phone_number)",
+            "opdesk_sakhi_clinic_patients",
+            select="assigned_doctor_id,opdesk_sakhi_clinic_users!assigned_doctor_id(id,first_name,last_name,specialization,phone_number)",
             filters=f"mobile=like.*{short_phone}*&clinic_id=eq.{clinic_id}&status=eq.Active",
         )
         if rows and isinstance(rows, list) and rows:
             patient_record = rows[0]
-            doctor_info = patient_record.get("sakhi_clinic_users")
+            doctor_info = patient_record.get("opdesk_sakhi_clinic_users")
             if doctor_info:
                 doc = doctor_info
                 doc["name"] = f"Dr. {doc.get('first_name', '')} {doc.get('last_name', '')}".strip()
@@ -88,7 +88,7 @@ async def get_clinic_patient_id(user_id: str, clinic_id: str) -> Optional[str]:
             return None
 
         rows = await async_supabase_select(
-            "sakhi_clinic_patients",
+            "opdesk_sakhi_clinic_patients",
             select="id",
             filters=f"mobile=like.*{short_phone}*&clinic_id=eq.{clinic_id}&status=eq.Active",
         )
@@ -122,7 +122,7 @@ async def register_patient_to_clinic(
         if doctor_id:
             data["assigned_doctor_id"] = doctor_id
 
-        inserted = await async_supabase_insert("sakhi_clinic_patients", data)
+        inserted = await async_supabase_insert("opdesk_sakhi_clinic_patients", data)
         if isinstance(inserted, list) and inserted:
             return inserted[0]
         if isinstance(inserted, dict):
@@ -145,7 +145,7 @@ async def get_patient_context(user_id: str, clinic_id: str) -> dict:
 
         # Fetch recent timeline events (last 5)
         timeline_rows = await async_supabase_select(
-            "sakhi_clinic_patient_timeline_view",
+            "opdesk_sakhi_clinic_patient_timeline_view",
             select="event_date,event_type,title,description",
             filters=f"patient_id=eq.{patient_id}&clinic_id=eq.{clinic_id}&order=event_date.desc",
             limit=5,

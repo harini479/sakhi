@@ -39,7 +39,7 @@ async def record_escalation(user_id: str, phone_number: str, mode: str, intent: 
         }
 
         # Insert into database
-        await async_supabase_insert("sakhi_escalations", escalation_data)
+        await async_supabase_insert("opdesk_sakhi_escalations", escalation_data)
         logger.info(f"Successfully recorded escalation for user {user_id}")
 
     except Exception as e:

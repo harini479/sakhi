@@ -38,7 +38,7 @@ def fetch_users(role_filter: str = "USER", limit: int = None):
     if role_filter:
         filters = f"role=eq.{role_filter}"
     
-    users = supabase_select("sakhi_users", select="user_id,name,phone_number", filters=filters, limit=limit)
+    users = supabase_select("opdesk_sakhi_users", select="user_id,name,phone_number", filters=filters, limit=limit)
     return users or []
 
 

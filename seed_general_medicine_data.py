@@ -330,7 +330,7 @@ async def seed_data():
     doctor_id = str(uuid.uuid4())
     logger.info(f"Creating Dummy Doctor: Dr. Sample Physician ({doctor_id})")
     try:
-        await async_supabase_insert("sakhi_clinic_users", {
+        await async_supabase_insert("opdesk_sakhi_clinic_users", {
             "id": doctor_id,
             "email": f"dr.physician.{doctor_id[:8]}@example.com",
             "password_hash": "dummy_hash",
@@ -365,7 +365,7 @@ async def seed_data():
             "escalation_trigger": rule["escalation_trigger"],
             "embedding": emb
         }
-        await async_supabase_insert("sakhi_clinical_rules", insert_data)
+        await async_supabase_insert("opdesk_sakhi_clinical_rules", insert_data)
         
     # 4. Seed Medical Knowledge
     logger.info("Seeding Medical Knowledge for General Medicine...")
@@ -382,7 +382,7 @@ async def seed_data():
             "content": know["content"],
             "embedding": emb
         }
-        await async_supabase_insert("sakhi_medical_knowledge", insert_data)
+        await async_supabase_insert("opdesk_sakhi_medical_knowledge", insert_data)
 
     logger.info("Done seeding general medicine data!")
     logger.info(f"Clinic ID: {clinic_id}")

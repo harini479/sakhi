@@ -19,7 +19,7 @@ from modules.rag_search import _generate_embedding
 
 def main():
     # Target the real KB table
-    rows = supabase_select("sakhi_bot_knowledge", select="kb_id,title,content,embedding")
+    rows = supabase_select("opdesk_sakhi_bot_knowledge", select="kb_id,title,content,embedding")
     if not rows or not isinstance(rows, list):
         print("No rows returned from sakhi_bot_knowledge")
         return
@@ -34,7 +34,7 @@ def main():
 
         emb = _generate_embedding(content)
         match = f"kb_id=eq.{row['kb_id']}"
-        supabase_update("sakhi_bot_knowledge", match, {"embedding": emb})
+        supabase_update("opdesk_sakhi_bot_knowledge", match, {"embedding": emb})
         updated += 1
         print(f"Updated embedding for: {row.get('kb_id')} ({row.get('title')})")
 

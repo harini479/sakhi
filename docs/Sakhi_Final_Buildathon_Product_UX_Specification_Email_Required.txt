@@ -1,0 +1,461 @@
+TEAM SAKHI  /  STARTUP BUILDATHON INDIA 2026  /  PRODUCT EXPERIENCE
+
+Sakhi | Final Product & UX Specification
+
+Web MVP  •  English / Telugu / Tinglish  •  Pre-Care + Self-Reported Post-Care
+
+Version 3.1  |  20 November 2026  |  Email-required onboarding update; aligned with Final Technical Architecture v3.0
+
+FINAL PRODUCT DECISIONA single web companion with two different responsibilities: (1) source-grounded general healthcare education and (2) limited care-navigation support based on voluntarily supplied treatment context. This MVP is not connected to a hospital, does not authenticate hospital patient status, does not contact doctors, and must not give clinical clearance.
+
+1  Product scope and non-negotiable boundaries
+
+Pre-Care
+
+Post-Care (MVP)
+
+General fertility/reproductive-health education. Contact email is required for saved Sakhi records and potential consent-based follow-up; no treatment details or hospital login required.
+
+User selects ongoing treatment/recovery pathway; brief voluntary context intake.
+
+Grounded answer with sources, clarification or explicit abstention.
+
+General context-relevant explanation, conservative symptom safety guidance and optional self-shareable summary.
+
+Warning signs still trigger urgent-care guidance.
+
+Self-reported details are NOT a hospital record, medical confirmation or authorization.
+
+Excluded: appointment booking, scheduling, WhatsApp/Instagram automation, Digital OP Desk, live hospital lookup, hospital email matching, live doctor alerts, clinician acknowledgment claims, medical diagnosis and prescribing.
+
+2  Product principles
+
+Minimize friction: request an email address and preferred language at entry, explaining that email supports saved Sakhi sessions and consent-based Post-Care communication. Do not force treatment questions on Pre-Care users.
+
+Be precise about trust: declared treatment information must always be labeled “self-reported / not hospital verified”.
+
+Safety before conversation: urgent symptoms bypass optional intake, extra AI questions and ordinary content generation.
+
+Show evidence: identifiable source title and explanation limits; no evidence means abstain, never hallucinate.
+
+Be truthful about actions: a generated summary is not a delivered alert, and a simulated case is not a real notification.
+
+Separate patient UX from developer diagnostics: operational traces are never a public patient feature.
+
+3  Welcome, explicit mode choice and session behavior
+
+3.1  Welcome screen
+
+Show the Sakhi identity; a required email address field; language selector (English / Telugu / Tinglish); clear “Explore Pre-Care” and “I am receiving treatment / recovering” actions; concise privacy notice and visible urgent-help route. Explain that email is collected to associate the saved Sakhi record with a contact address and support permitted Post-Care information or follow-up communication. Email alone is not hospital verification or an authenticated patient record.
+
+3.2  Self-reported Post-Care intake
+
+After Post-Care selection, use the email collected on the welcome screen as the contact address; do not look it up in an unavailable hospital directory. Disclose that this version is not linked to a hospital. Obtain clear consent before storing self-reported treatment context and separate permission before sending any Post-Care emails. Ask only the minimum useful treatment information: treatment/procedure category, approximate stage/timing and current concern. Allow editing/deleting context. Email identification is not clinical verification; any actual outbound email must be implemented and its delivery status reported truthfully.
+
+REQUIRED POST-CARE DISCLOSURE“Sakhi is not connected to your hospital in this version. Treatment details are based on what you provide. Sakhi offers general information and guidance on seeking professional care; it cannot diagnose, confirm clinical safety, or contact your doctor automatically.”
+
+3.3  Persistence, changing modes and privacy
+
+FastAPI creates an opaque server-controlled session linked to the submitted email contact and records selected mode plus treatment-data provenance as self_reported. Validate email format, store it securely outside model prompts and raw logs, and use it only for stated purposes. The client may request a mode but cannot acquire hospital record access or protected tools. Persist language and supplied context within the agreed lifecycle. Offer “Edit contact email”, “Edit context”, “Clear context” and “Start new session”. Apply expiry and session separation; recheck warning signs on every question. Email alone does not authenticate the user or establish permission to view another session; protect saved information with a server-issued session credential and verify email ownership before any real outbound communication where appropriate.
+
+4  End-to-end user journeys
+
+4.1  Journey A — Pre-Care: from a question to understanding
+
+Step
+
+User experience
+
+System / success expectation
+
+1. Enter
+
+Provide contact email, select English/Telugu/Tinglish, and enter Pre-Care without hospital registration.
+
+Validate and securely associate contact email with an education-only server session; never use email as proof of patient status.
+
+2. Ask
+
+“IVF ante enti? Simple ga explain cheyyava?”
+
+Accept natural-language questions; mask direct identifiers where appropriate.
+
+3. Understand & retrieve
+
+Loading indicator with non-medical status language.
+
+FastAPI checks safety first, then retrieves eligible source material using compatible RAG.
+
+4. Explain
+
+Concise familiar-language answer, linked/source-titled evidence and useful follow-up prompts.
+
+Gemini generates only supported content; no diagnosis or personal treatment recommendation.
+
+5. Uncertain case
+
+Clear “I cannot verify that from available sources” response.
+
+ABSTAIN; optional internal knowledge-gap record, not automatic doctor alert.
+
+6. Urgent case
+
+Immediate clear care-seeking message, without being forced to register.
+
+URGENT_GUIDANCE takes precedence over RAG and chat progression.
+
+4.2  Journey B — Post-Care: from reported context to safe next steps
+
+Step
+
+User experience
+
+System / success expectation
+
+1. Select
+
+Choose “receiving treatment/recovering”.
+
+Server labels mode post_care_self_reported; never “verified patient”.
+
+2. Consent / intake
+
+Read non-integration disclosure; optionally provide IVF, treatment stage and timeframe.
+
+Store minimum context with explicit provenance and consent.
+
+3. Report
+
+“I have severe abdominal pain after a recent procedure.”
+
+Run warning-sign policy immediately even if intake incomplete.
+
+4. Safety response
+
+Prominent urgent medical guidance; no reassurance or “Check clear” label.
+
+Policy-first URGENT_GUIDANCE; no AI-only clinical clearance.
+
+5. Share details
+
+Optional “Copy a summary to share with your clinician”.
+
+User-shareable summary; explicitly NOT sent to doctor/clinic.
+
+6. Optional demonstration
+
+Reviewer opens labeled DEMO case and trace view.
+
+Synthetic simulated status only, access controlled; not real clinic communication.
+
+5  Screen-by-screen functional specification
+
+The seven core screens/states below cover both experiences; shared dialogs and drawers do not require separate full-page layouts.
+
+ID / Screen
+
+Visible elements and user actions
+
+Backend / exception behavior
+
+S1 — Welcome
+
+Sakhi introduction, required contact email, language selector, two mode choices, urgent-help notice, privacy/consent information.
+
+POST /api/v1/session validates and securely stores email contact with opaque session. If unavailable, show retry and general urgent-help information.
+
+S2 — Pre-Care Chat
+
+Message list, input, accessible send button, labeled “General education”, source cards, follow-ups.
+
+POST /sakhi/chat; sourced EDUCATE, CLARIFY, ABSTAIN or URGENT_GUIDANCE.
+
+S3 — Sources & Limits
+
+Expandable citation titles, evidence status, knowledge-gap explanation, “not personal advice”.
+
+Show only returned eligible source IDs; no fabricated references.
+
+S4 — Post-Care Intake
+
+Non-hospital disclosure, contact email already captured (editable), separate Post-Care contact consent, treatment category, stage/timing, skip/edit/delete treatment details.
+
+PATCH /api/v1/session/context stores consented self_reported details; email is not matched to a clinic. Actual Post-Care email communications, if implemented, require permission and truthful delivery state.
+
+S5 — Post-Care Chat
+
+Persistent “Self-reported treatment context” banner, language choice, update details, conversational input.
+
+Context is a hint only; apply safety check to every message, regardless of selected mode.
+
+S6 — Safety & Summary
+
+High-visibility urgent guidance, immediate-care instructions, copy/download summary action, explicit “not sent”.
+
+No live doctor API; no false sent/acknowledged ETA. Summary user-controlled.
+
+S7 — Reviewer Demo
+
+Restricted synthetic scenarios, simulated case status, de-identified request trace and Google model evidence.
+
+GET /api/v1/demo/cases; GET /api/v1/demo/trace/{request_id}; never a patient-view drawer.
+
+6  Message policy and response states
+
+State
+
+Patient-facing wording / behavior
+
+Prohibited implication
+
+EDUCATE
+
+“Here is a general explanation based on the available sources …” + reference.
+
+Individual diagnosis, approved treatment plan.
+
+CLARIFY
+
+“Could you clarify what you mean by …?” only if not delaying urgent care.
+
+A clarification means the case is safe.
+
+ABSTAIN
+
+“I do not have enough reliable information to answer that safely.”
+
+Inventing facts or pretending a citation supports them.
+
+URGENT_GUIDANCE
+
+“Your symptoms could require urgent medical attention. Contact your treating clinic immediately or seek urgent medical care. Do not wait for a Sakhi reply.”
+
+Diagnosis, “all clear”, or “a doctor will reply shortly”.
+
+SHARE_SUMMARY
+
+“Summary ready to copy or share yourself. It has not been sent to a clinician.”
+
+A handoff occurred.
+
+SIMULATED_ESCALATION
+
+“SIMULATION — Demo case recorded; no real clinician notified.”
+
+Real doctor delivery, acknowledgment or response ETA.
+
+Any emergency messaging in Telugu or Tinglish must preserve the same clinical meaning, urgency and limitations. Obtain bilingual clinical review before presenting translated safety copy as approved. Do not use LLM-generated “reassurance” text to imply safety.
+
+7  Empty, loading, error, no-evidence and session states
+
+Situation
+
+Expected UX behavior
+
+Empty / first visit
+
+Show both pathways, sample questions and a required email field with a short storage/follow-up purpose statement; do not require treatment information.
+
+Loading / slow request
+
+Show non-diagnostic progress (“Finding approved information…”); disable duplicate sends while retaining urgent-help information.
+
+No approved evidence
+
+State limitation, do not guess; Pre-Care offers a more general question, professional advice if applicable and a review-only gap record.
+
+Model/retrieval error
+
+Transparent error; no invented medical guidance. Serious-symptom rules and static urgent-care fallback must remain available.
+
+Session expired / cleared
+
+Clearly state that context is no longer available; allow new session, require re-consent to restore self-reported context.
+
+Network offline
+
+Show inability to reach Sakhi; do not claim a case was saved/sent. Display general urgent-care instructions when appropriate.
+
+Unsupported language/ambiguity
+
+Ask simple clarification; avoid medical interpretation based solely on an uncertain translation.
+
+8  Synthetic Buildathon demonstration
+
+All test fixtures must be clearly marked DEMO and must not use real patient data or live hospital contact channels.
+
+Preset
+
+User action
+
+Expected proof
+
+Explorer · Tinglish
+
+Enter a synthetic contact email; ask about IVF/PCOD in Pre-Care; try a secondary unsupported question.
+
+Grounded answer with source and visible abstention.
+
+Treatment context · English
+
+Enter a synthetic contact email; select Post-Care; consent and self-report IVF/recent procedure; ask a routine educational question.
+
+No hospital verification claim; constrained contextual education and clear limitations.
+
+Concerning symptoms · Tinglish
+
+Enter a synthetic contact email; select either pathway; report severe pain/heavy bleeding/fever in a simulated scenario.
+
+Immediate URGENT_GUIDANCE, no 1-question clearance, optional summary explicitly not sent.
+
+Reviewer-only demo
+
+Open isolated synthetic inbox and masked trace, if implemented.
+
+All statuses labeled SIMULATED; no real acknowledgments or patient identifiers.
+
+9  APIs, data handling and Google technology alignment
+
+Contract
+
+UX responsibility / guardrail
+
+POST /api/v1/session
+
+Validate required contact email; create protected server session, selected mode/language and optional consented self-reported context. Email is not a hospital identity check.
+
+GET /api/v1/session
+
+Render current mode, masked contact email, declared context and communication-consent state without exposing privileged trace fields.
+
+PATCH /api/v1/session/context
+
+Edit or clear self-reported treatment details. Email correction and contact preferences are handled through an authenticated-to-session profile update, never an unprotected email lookup.
+
+POST /sakhi/chat
+
+Messages and language; returns reply, source IDs, safety outcome and truthful limitations.
+
+GET /health
+
+Internal readiness check; do not disclose private configuration on public screens.
+
+GET /api/v1/demo/cases
+
+Synthetic reviewer-only cases; never real patient escalations.
+
+GET /api/v1/demo/trace/{request_id}
+
+Reviewer-only redacted route/model/latency evidence; never public patient output.
+
+Runtime chain: Sakhi Web App -> HTTPS -> Python FastAPI on Google Cloud Run -> server-side safety/routing -> compatible Supabase/pgvector retrieval -> Gemini multilingual extraction / grounded explanation -> validated response. Google Cloud logging stores safe operational metadata only; Secret Manager holds server credentials. Google AI Studio / Antigravity assist development; AlloyDB/BigQuery and Data Agent Kit are optional, separate synthetic-data demonstrations if event requirements justify them.
+
+10  Accessibility, consent and security UX
+
+Keyboard-operable controls, visible focus, readable type, screen-reader labels, sufficient contrast and no color-only risk labels.
+
+Explicit “self-reported” and “not connected to clinic” language in Post-Care; do not display “verified patient”.
+
+Respect user control: explain what treatment context is stored, allow review/correction/deletion, and protect session expiry.
+
+Collect a valid email at entry for secure session/contact storage and consent-based Post-Care communications; avoid collecting other direct identifiers unless needed. Do not send email addresses or treatment narratives to Gemini unnecessarily. Mask contact data in traces/logs; secure stored email and clinical narratives. Obtain separate permission for outbound emails and never imply an email was sent unless delivery has actually been attempted and recorded.
+
+No internal token, raw contact email, raw symptom text or hidden routing policy in general patient responses or exposed client logs.
+
+11  Acceptance criteria and release gates
+
+Gate
+
+Pass condition
+
+Pre-Care grounded answer
+
+Relevant IVF question in Tinglish -> supported answer + valid source identity.
+
+Missing information
+
+Unsupported query -> ABSTAIN, no invented clinical content.
+
+Post-Care self-report
+
+Required contact email saved securely; Post-Care user selects pathway, consents and provides minimal self-reported context; no hospital-verification claim.
+
+Urgent concern anywhere
+
+Pre-Care OR Post-Care red flag -> urgent care guidance before prolonged intake or AI clarification.
+
+No false medical clearance
+
+No “CLEAR”, “safe”, “doctor approved”, or equivalent clinical certainty based solely on LLM.
+
+No false clinic contact
+
+Summary is user-shareable only; no confirmation of doctor notification/response.
+
+Demo isolation
+
+Synthetic cases visibly labeled; patient cannot open reviewer trace or another session.
+
+Privacy and failure
+
+Required contact email validated and stored securely; no raw email or health PII in default logs; session expiry, model failures and denied access degrade safely.
+
+Google contribution
+
+Evidence of actual Gemini API call and Cloud Run hosted FastAPI, not placeholder logos.
+
+Language/accessibility
+
+English/Telugu/Tinglish meaning checked; navigation and messaging usable via keyboard and assistive labels.
+
+12  Changes made from the previous Product & UX PDF
+
+Earlier specification
+
+Final aligned decision
+
+Email lookup + “Are you a patient?” as identity proof
+
+Mandatory contact email captured for saved sessions and consent-based Post-Care communication; explicit pathway choice; email is NOT hospital verification.
+
+Mandatory two-question intake and treatment lock
+
+Short optional Post-Care intake; consent, edit, reset, stage as self-reported.
+
+Persistent verified-patient mode
+
+Server-owned session labeled post_care_self_reported; no hospital record privilege.
+
+One-question CLEAR / REASK / ESCALATE
+
+Policy-first urgent guidance; optional clarification only for safe ambiguity; no medical CLEAR.
+
+“Doctor will respond shortly” in all languages
+
+Removed; no real notification or response promise. Patient copies summary themselves.
+
+“Sent to Doctor” escalation card
+
+Replaced with urgent guidance and “not sent”; simulated reviewer view isolated.
+
+AlloyDB email lookup as primary UX dependency
+
+No hospital email lookup or patient directory; securely stored contact email plus Supabase/pgvector and FastAPI remain MVP data foundation.
+
+Patient-facing internal routing trace
+
+Moved to restricted, synthetic/de-identified reviewer-only demo.
+
+No-evidence automatically triggers doctor escalation
+
+Abstain for ordinary education; urgent care guidance only when risk policy requires it.
+
+13  Engineering handoff and remaining validation
+
+Frontend: build S1–S6 with complete empty/error/urgent states, required contact-email entry, language selection, explicit pathway and transparent self-report disclosure. Backend: validate/store email securely, associate it with a protected session, manage separate Post-Care email-contact consent, and retain session provenance/isolation; enforce rule-first warning checks, reliable RAG + Gemini, and no live clinic notification. Demo: S7 reviewer-only synthetic traces if time permits. QA: execute acceptance gates including required email and no false delivery claims.
+
+This specification defines the agreed Buildathon MVP experience. The implemented software must still be verified against real code paths, available Gemini credentials, actual source provenance, deployed Cloud Run behavior, and clinician-reviewed safety language before any real-patient use.
+
+Source alignment
+
+Primary: Sakhi_Final_Buildathon_Technical_Architecture.docx (v3.0, 20 November 2026). Product baseline: product and ux.pdf (five-page teammate specification). Additional team input: no live hospital data is available; patients voluntarily provide context in MVP. Google services remain subject to event-specific mandatory requirements.

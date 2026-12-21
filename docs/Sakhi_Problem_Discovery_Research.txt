@@ -1,0 +1,157 @@
+TEAM SAKHI  /  GOOGLE STARTUP BUILDATHON INDIA 2026
+
+Problem Discovery & Research
+
+Evidence, root causes, clinical boundaries and a judge-ready problem definition  |  19 November 2026
+
+Executive finding
+
+Sakhi addresses a gap between access to health information, meaningful understanding and appropriate care navigation. The need differs before an established care relationship (Pre-Care education) and during active treatment (Post-Care context and safe escalation). Published research supports the existence of knowledge, language and communication gaps; it does not yet prove that Sakhi itself improves outcomes.
+
+1  Research numbers that matter
+
+Finding
+
+Verified research result
+
+Interpretation and limitation
+
+Fertility awareness, India [1]
+
+85% did not correctly identify the ovulatory period; only ~8% selected age >35 as the most significant infertility risk factor. Sample: 205 fertility-clinic attendees.
+
+Substantial knowledge gaps even in a care-seeking sample. Not a population-wide India estimate.
+
+Reproductive healthcare-seeking, India [2]
+
+54.8% pooled treatment-seeking estimate (95% CI 46.0–63.4%) among women with reproductive morbidities.
+
+Systematic review; results aggregate heterogeneous studies and conditions. Does not measure Sakhi users.
+
+Language access, Karnataka [3]
+
+76% (19 of 25) interviewed patients reported insufficient health information in their native language.
+
+Small qualitative/mixed-method sample; cannot extrapolate to all India or Telugu speakers.
+
+Hospital discharge communication [4]
+
+Readmission 9.1% (179/1,959) with communication interventions vs 13.5% (270/1,994) control; pooled RR 0.69.
+
+Meta-analysis of 19 randomized trials across varied diseases, countries and non-AI interventions; not a Sakhi impact forecast.
+
+Additional context: The fertility-awareness study also reported that 60–80% of respondents did not know when to consult a fertility specialist after unsuccessful attempts to conceive [1]. This is another sample-specific result.
+
+2  What the evidence says about the problem
+
+Patient perspective
+
+Fertility-related questions may be difficult to interpret even when general information is available. Knowledge gaps and delayed help-seeking can coexist with stigma, concern about symptoms, and uncertainty about which information applies to a person [1, 2].
+
+Language and communication perspective
+
+Medical terms, limited native-language material and language mismatch can interfere with understanding. The Karnataka study interviewed 25 patients and 25 healthcare workers; its results suggest a problem worth local validation, not national prevalence [3].
+
+Clinical and hospital perspective
+
+Health needs continue outside the consultation. Communication interventions at discharge have demonstrated benefits in other settings [4]. For fertility care specifically, the Royal College of Obstetricians and Gynaecologists describes ovarian hyperstimulation syndrome (OHSS) as a potentially serious complication where symptoms warrant medical advice [5]. These findings support attention to safe post-treatment navigation, not autonomous AI diagnosis.
+
+Healthcare-system perspective
+
+WHO describes health literacy as the capacity to access, understand, appraise and use health information [6]. Simply publishing content does not guarantee that a person can interpret it or act appropriately. WHO also cautions about errors, bias, automation bias and governance risks in generative AI for health [7].
+
+3  Root-cause interpretation
+
+Visible difficulty
+
+Possible underlying cause
+
+Implication for design
+
+Repeated searches and contradictory explanations
+
+Medical concepts are complex; source quality and relevance vary
+
+Grounded, plain-language explanations; show source basis and uncertainty
+
+Difficulty asking or understanding sensitive questions
+
+Stigma, terminology, language and communication mismatch
+
+Multilingual clarification without judgment; test comprehension
+
+Concern during ongoing treatment
+
+General information lacks authorized, individual treatment context
+
+Separate verified Post-Care pathway with backend-controlled rules
+
+Delayed or inappropriate response to red flags
+
+Symptoms may need clinician assessment and escalation
+
+Rule-first safety handling; no independent clearance of symptoms
+
+These are research-informed hypotheses and design implications, not causal effects demonstrated by the cited studies.
+
+4  Why the problem splits into two pathways
+
+Pre-Care — understanding
+
+Post-Care — clinical navigation
+
+Person seeks general fertility or maternal-health education; may not be a clinic patient.
+
+Verified patient already receiving care; concern can depend on treatment context.
+
+Need: trustworthy multilingual education, clarification, and acknowledgment of missing evidence.
+
+Need: secure context access, clinician-defined rules, warning-sign guidance and human escalation.
+
+Success to test: comprehension, factual fidelity, appropriate abstention.
+
+Success to test: safe red-flag behavior, authorization, delivery/acknowledgment tracking.
+
+Not diagnosis, prescribing or personalized clinical clearance.
+
+Not independent clinical judgment, emergency clearance or guaranteed clinician response.
+
+5  What we can claim — and what we cannot
+
+Supported: published Indian studies document fertility-knowledge gaps, reproductive-health help-seeking barriers and language-access challenges [1–3].
+
+Supported more broadly: clear discharge communication matters to transitions of care [4]; urgent fertility-treatment complications require clinical assessment [5].
+
+Unproven for Sakhi: improved comprehension over a static FAQ; reduced physician workload, unnecessary visits or readmissions; faster care-seeking; willingness of hospitals to pay; clinical safety in real-world use.
+
+Do not use promises such as “zero hallucinations,” “AI doctor,” “never guesses,” or percentages borrowed from unrelated studies as Sakhi performance claims.
+
+6  Judge-ready problem statement
+
+People can access enormous amounts of healthcare information, yet many still struggle to understand it, assess its relevance and know when to seek professional care. In reproductive and maternal healthcare, knowledge gaps, language barriers and uncertainty during treatment make this especially consequential. The challenge is not simply to provide more answers: it is to support appropriate understanding before care while maintaining context, safety boundaries and a clear path to human clinicians during ongoing care.
+
+7  Immediate validation plan
+
+Interview a small set of prospective users about actual information-seeking episodes without leading them toward an AI solution.
+
+Review scenarios and escalation thresholds with qualified fertility/maternal-health clinicians; log approval and unresolved questions.
+
+Compare approved static educational content with Sakhi explanations using comprehension and factual-fidelity checks.
+
+Run synthetic Telugu, English and Tinglish cases plus critical Post-Care red flags, unauthorized context attempts and failed handoffs.
+
+References and source links
+
+[1] Fertility awareness and knowledge among Indian women attending an infertility clinic: a cross-sectional study. BMC Women’s Health (2018). https://link.springer.com/article/10.1186/s12905-018-0669-y
+
+[2] Karthikeyan S et al. Reproductive health seeking behaviour and its determinants in Indian women—a systematic review and meta-analysis. Frontiers in Reproductive Health (2026). https://pmc.ncbi.nlm.nih.gov/articles/PMC13056874/
+
+[3] Kozan AK et al. Lost in translation: linguistic barriers to healthcare in Karnataka, India. Frontiers in Communication (2026). https://www.frontiersin.org/journals/communication/articles/10.3389/fcomm.2026.1848819/full
+
+[4] Becker C et al. Interventions to Improve Communication at Hospital Discharge and Rates of Readmission: A Systematic Review and Meta-analysis. JAMA Network Open (2021). https://jamanetwork.com/journals/jamanetworkopen/fullarticle/2783547
+
+[5] Royal College of Obstetricians and Gynaecologists. Ovarian hyperstimulation syndrome (patient information). https://www.rcog.org.uk/for-the-public/browse-our-patient-information/ovarian-hyperstimulation-syndrome/
+
+[6] World Health Organization. Health literacy. https://www.who.int/news-room/fact-sheets/detail/health-literacy
+
+[7] World Health Organization. Ethics and governance guidance for large multimodal models in health (2024). https://www.who.int/news/item/18-01-2024-who-releases-ai-ethics-and-governance-guidance-for-large-multi-modal-models

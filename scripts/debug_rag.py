@@ -44,7 +44,7 @@ def run_debug():
             try:
                 from supabase_client import supabase_select
                 print("Fetching FAQ ID 44 directly from sakhi_faq...")
-                row = supabase_select("sakhi_faq", filters="id=eq.44")
+                row = supabase_select("opdesk_sakhi_faq", filters="id=eq.44")
                 f.write(f"\n\n--- DIRECT DB FETCH (ID: 44) ---\n{row}\n")
             except Exception as e:
                 f.write(f"\n\n--- DIRECT DB FETCH FAILED ---\n{e}\n")

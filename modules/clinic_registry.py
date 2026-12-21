@@ -46,7 +46,7 @@ async def get_doctors_for_clinic(clinic_id: str) -> list[dict]:
     """Fetch all active doctors for a given clinic."""
     try:
         rows = await async_supabase_select(
-            "sakhi_clinic_users",
+            "opdesk_sakhi_clinic_users",
             select="id,first_name,last_name,specialization,phone_number",
             filters=f"clinic_id=eq.{clinic_id}&role=eq.Doctor&is_active=eq.true",
         )
@@ -66,7 +66,7 @@ async def get_doctor_by_id(doctor_id: str) -> Optional[dict]:
     """Fetch a single doctor by ID, including their whatsapp_number for escalations."""
     try:
         rows = await async_supabase_select(
-            "sakhi_clinic_users",
+            "opdesk_sakhi_clinic_users",
             select="*",
             filters=f"id=eq.{doctor_id}",
         )
