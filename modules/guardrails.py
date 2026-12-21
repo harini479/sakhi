@@ -1,23 +1,15 @@
 # modules/guardrails.py
 """
-Sakhi Guardrails System - Intent-Based Scope Control
+Sakhi Guardrails System - Output Cleanup
 ======================================================
-This guardrails system focuses on:
-1. Detecting user intent
-2. Keeping LLM responses ON-TOPIC (fertility, pregnancy, parenthood)
-3. Politely redirecting out-of-scope queries
-4. NOT blocking legitimate queries - always provide helpful responses
-
-The goal is to GUIDE the LLM, not restrict user interactions.
+Simplified for the Post-Care Companion architecture.
+Scope is now managed via the Rule Before Knowledge pipeline.
 """
-
 import re
 import logging
 from typing import Dict, Optional, Tuple
 from enum import Enum
 
-# Configure logging
-logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 
@@ -383,22 +375,12 @@ class OutputCleanup:
     
     @classmethod
     def clean_response(cls, response: str) -> str:
-        """
-        Light cleanup of response - minimal changes.
-        
-        Args:
-            response: Raw LLM response
-            
-        Returns:
-            Cleaned response
-        """
         if not response:
             return response
         
         cleaned = response
 
         # Convert escaped newlines that occasionally leak from model output
-        # into real newlines before normal whitespace cleanup.
         cleaned = re.sub(r'(?:\\r\\n|\\n|\\r)+$', '', cleaned)
         cleaned = cleaned.replace("\\r\\n", "\n").replace("\\n", "\n").replace("\\r", "\n")
         
@@ -412,98 +394,22 @@ class OutputCleanup:
         return cleaned.strip()
 
 
-# ============================================================================
-# MAIN GUARDRAILS CLASS
-# ============================================================================
-
 class SakhiGuardrails:
-    """
-    Main guardrails interface - focused on intent and scope management.
-    """
-    
     def __init__(self):
-        self.intent_detector = IntentDetector()
-        self.scope_guardrails = ScopeGuardrails()
         self.output_cleanup = OutputCleanup()
     
-    def analyze_input(self, message: str) -> Dict:
-        """
-        Analyze user input and return intent information.
-        
-        Args:
-            message: User's message
-            
-        Returns:
-            Dict with intent, confidence, and system_prompt
-        """
-        intent, confidence = self.intent_detector.detect_intent(message)
-        system_prompt = self.scope_guardrails.get_system_prompt(intent)
-        
-        logger.info(f"Intent detected: {intent.value} (confidence: {confidence:.2f})")
-        
-        return {
-            "intent": intent,
-            "intent_name": intent.value,
-            "confidence": confidence,
-            "system_prompt": system_prompt,
-            "is_out_of_scope": intent == UserIntent.OUT_OF_SCOPE,
-        }
-    
-    def get_redirect_for_out_of_scope(self, message: str) -> Optional[str]:
-        """
-        If message is out of scope, return a redirect response.
-        Otherwise return None (let LLM handle it).
-        
-        Args:
-            message: User's message
-            
-        Returns:
-            Redirect response or None
-        """
-        intent, _ = self.intent_detector.detect_intent(message)
-        
-        if intent == UserIntent.OUT_OF_SCOPE:
-            # Extract what they asked about
-            topic = "that topic"
-            for pattern in self.intent_detector.OUT_OF_SCOPE_PATTERNS:
-                match = re.search(pattern, message.lower())
-                if match:
-                    topic = match.group(0)
-                    break
-            
-            return self.scope_guardrails.get_redirect_response(topic)
-        
-        return None
-    
     def clean_output(self, response: str) -> str:
-        """
-        Light cleanup of LLM output.
-        
-        Args:
-            response: LLM response
-            
-        Returns:
-            Cleaned response
-        """
         return self.output_cleanup.clean_response(response)
-    
-    def get_system_prompt_for_intent(self, message: str) -> str:
-        """
-        Get the system prompt based on detected intent.
         
-        Args:
-            message: User's message
-            
-        Returns:
-            System prompt string
-        """
-        analysis = self.analyze_input(message)
-        return analysis["system_prompt"]
+    def get_redirect_for_out_of_scope(self, message: str):
+        intent, confidence = IntentDetector.detect_intent(message)
+        if intent == UserIntent.OUT_OF_SCOPE:
+            return ScopeGuardrails.get_redirect_response("that topic")
+        return None
 
 
 # Singleton instance
 _guardrails_instance = None
-
 
 def get_guardrails() -> SakhiGuardrails:
     """Get or create singleton guardrails instance."""
@@ -511,12 +417,3 @@ def get_guardrails() -> SakhiGuardrails:
     if _guardrails_instance is None:
         _guardrails_instance = SakhiGuardrails()
     return _guardrails_instance
-
-
-# For backward compatibility with main.py
-class SafetyCategory(Enum):
-    """Simple safety categories for compatibility."""
-    SAFE = "safe"
-    EMERGENCY = "emergency"
-    SENSITIVE = "sensitive"
-    OUT_OF_SCOPE = "out_of_scope"

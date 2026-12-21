@@ -1,8 +1,27 @@
 import time
+import logging
 from typing import Dict, Any
-from fastapi import APIRouter
+from fastapi import APIRouter, BackgroundTasks
 
-from services.intent_detector import detect_medical_intent
+logger = logging.getLogger(__name__)
+
+from modules.user_profile import (
+    get_user_by_phone,
+    create_partial_user,
+    update_user_profile,
+    get_user_context,
+    update_user_context
+)
+from modules.lead_manager import _get_chat_state
+from services.post_care_service import evaluate_hard_stop
+from services.routing_engine import get_routing_context, _get_patient_details
+from services.onboarding_service import (
+    NAME_ONBOARDING_PROMPT,
+    extract_name_from_onboarding,
+    is_onboarding_input_invalid
+)
+from services.chat_flow_service import process_normal_chat_flow
+from services.escalation_service import record_escalation
 from services.zipcode_resolver import resolve_zipcode
 from services.places_service import find_nearby_hospitals, get_hospital_details
 from services.hospital_message_builder import (
@@ -12,169 +31,48 @@ from services.hospital_message_builder import (
     extract_place_id
 )
 from services.whatsapp_service import send_message_via_node
-from services import hospital_backend_client as hb_client
-from services import workflow_session_store as session_store
-from services.hospital_workflow_message_builder import (
-    build_doctor_selection_list, build_date_selection_buttons,
-    build_slot_selection_list, build_booking_confirmation,
-    build_slot_conflict_message, build_registration_prompt,
-    build_session_expired_message, build_cancel_confirmation
-)
+from services.idempotency import check_and_record_message_id
 
 router = APIRouter(prefix="/webhook", tags=["webhook"])
 
 awaiting_pincode_users = {}
 
 @router.post("/whatsapp_incoming")
-async def whatsapp_incoming(req: Dict[str, Any]):
+async def whatsapp_incoming(req: Dict[str, Any], background_tasks: BackgroundTasks):
     """
-    Webhook to receive parsed messages from the Node.js whatsapp_chatbot 
-    and run intent logic, places API, etc.
+    Webhook to receive parsed messages from the Node.js whatsapp_chatbot,
+    deduplicate, and run hospital discovery / clinical companion flows.
     """
     global awaiting_pincode_users
         
     message_info = req.get("message_info", {})
     if not message_info:
         return {"status": "error", "message": "No message_info provided"}
-        
+
+    # ── STEP 0: Webhook Deduplication / Idempotency Check ───────────────────
+    message_id = message_info.get("message_id") or message_info.get("id") or req.get("id")
+    if message_id and check_and_record_message_id(message_id):
+        logger.info(f"Duplicate WhatsApp webhook message {message_id} ignored.")
+        return {"status": "duplicate_ignored"}
+
     text = message_info.get("text", "")
     phone = message_info.get("from")
     raw = message_info.get("raw", {})
     
-    # Handle hospital list tap
-    if raw.get("interactive", {}).get("list_reply"):
-        list_reply = raw["interactive"]["list_reply"]
-        if is_hospital_selection(list_reply):
-            place_id = extract_place_id(list_reply.get("id"))
-            hospital_details = await get_hospital_details(place_id)
-            detail_card = build_hospital_detail_card(hospital_details)
-            
-            # Send message back via node.js webhook
-            await send_message_via_node(phone, message=detail_card)
-            return {"status": "success"}
+    logger.info(f"Incoming WhatsApp message from {phone}: {text[:50] if text else 'Interactive Reply'}")
 
-    # ── STEP: Detect "Book Appointment" button tap ──────────────────────────
-    button_reply = raw.get("interactive", {}).get("button_reply", {})
-    if button_reply.get("id", "").startswith("book_appt_"):
-        place_id = button_reply["id"].replace("book_appt_", "")
-        session_store.create_session(phone, "appointment", place_id)
-        result = await hb_client.run_workflow_step(phone, "appointment", "START", {}, "")
-        doctors = result.get("data", {}).get("doctors", [])
-        await send_message_via_node(phone, message=build_doctor_selection_list(doctors))
+    # ── STEP 1: Handle Hospital List Tap (Returns Direct WhatsApp Contact) ──
+    list_reply = raw.get("interactive", {}).get("list_reply")
+    if list_reply and is_hospital_selection(list_reply):
+        place_id = extract_place_id(list_reply.get("id"))
+        hospital_details = await get_hospital_details(place_id)
+        detail_card = build_hospital_detail_card(hospital_details)
+        
+        # Send message back via node.js webhook
+        await send_message_via_node(phone, message=detail_card)
         return {"status": "success"}
 
-    # ── STEP: Route workflow interactive replies ────────────────────────────
-    reply_id = (
-        raw.get("interactive", {}).get("button_reply", {}).get("id", "")
-        or raw.get("interactive", {}).get("list_reply", {}).get("id", "")
-    )
-
-    if reply_id.startswith("wf_") or session_store.has_active_session(phone):
-        session = session_store.get_session(phone)
-
-        # Session expired mid-flow
-        if not session:
-            await send_message_via_node(phone, message=build_session_expired_message())
-            return {"status": "session_expired"}
-
-        # Cancel command
-        if text and text.strip().lower() in ("cancel", "stop"):
-            session_store.clear_session(phone)
-            await send_message_via_node(phone, message=build_cancel_confirmation())
-            return {"status": "cancelled"}
-
-        reg_step = session.get("regStep")
-
-        # ── REGISTRATION GATE ───────────────────────────────────────────────
-        if reg_step:
-            reg_data = session.get("regData", {})
-
-            if reg_step == "FIRST_NAME":
-                reg_data["firstName"] = text.strip()
-                session_store.update_session(phone, regStep="LAST_NAME", regData=reg_data)
-                await send_message_via_node(phone, message=build_registration_prompt("LAST_NAME", text.strip()))
-                return {"status": "registering"}
-
-            elif reg_step == "LAST_NAME":
-                reg_data["lastName"] = None if text.strip().lower() == "skip" else text.strip()
-                session_store.update_session(phone, regStep="DOB", regData=reg_data)
-                await send_message_via_node(phone, message=build_registration_prompt("DOB"))
-                return {"status": "registering"}
-
-            elif reg_step == "DOB":
-                dob_input = text.strip()
-                dob_iso = None
-                if dob_input.lower() != "skip":
-                    try:
-                        from datetime import datetime
-                        dob_iso = datetime.strptime(dob_input, "%d/%m/%Y").strftime("%Y-%m-%d")
-                    except ValueError:
-                        await send_message_via_node(phone, message={"type": "text", "text": {"body": "❌ Invalid format. Please use DD/MM/YYYY or type *skip*."}})
-                        return {"status": "registering"}
-
-                # All data collected — register patient
-                try:
-                    await hb_client.register_patient(
-                        phone,
-                        reg_data.get("firstName"),
-                        reg_data.get("lastName"),
-                        dob_iso
-                    )
-                except Exception as e:
-                    await send_message_via_node(phone, message={"type": "text", "text": {"body": "Sorry, we couldn't register your details. Please try again."}})
-                    session_store.clear_session(phone)
-                    return {"status": "error"}
-
-                # Registration done — proceed to CONFIRM_BOOKING
-                session_store.update_session(phone, regStep=None, step="CONFIRM_BOOKING")
-                slot = session.get("collectedData", {}).get("slot") or reply_id.replace("wf_slot_", "")
-                result = await hb_client.run_workflow_step(
-                    phone, session["workflow"], "CONFIRM_BOOKING",
-                    session["collectedData"], slot
-                )
-                return await _handle_workflow_result(phone, result, session)
-
-        # ── NORMAL WORKFLOW STEP ROUTING ────────────────────────────────────
-        if reply_id.startswith("wf_doctor_"):
-            doc_id = reply_id.replace("wf_doctor_", "")
-            result = await hb_client.run_workflow_step(
-                phone, session["workflow"], "SELECT_DOCTOR", session["collectedData"], doc_id
-            )
-            session_store.update_session(phone, step="SELECT_SLOT",
-                                         collectedData={**session["collectedData"], "doctorId": doc_id})
-
-        elif reply_id.startswith("wf_date_"):
-            date_val = reply_id.replace("wf_date_", "")
-            result = await hb_client.run_workflow_step(
-                phone, session["workflow"], "SELECT_SLOT", session["collectedData"], date_val
-            )
-            session_store.update_session(phone, step="CONFIRM_BOOKING",
-                                         collectedData={**session["collectedData"], "date": date_val})
-
-        elif reply_id.startswith("wf_slot_"):
-            slot_val = reply_id.replace("wf_slot_", "")
-            session_store.update_session(phone, collectedData={**session["collectedData"], "slot": slot_val})
-
-            # Check if patient is registered before confirming
-            patient_exists = await hb_client.check_patient_exists(phone)
-            if not patient_exists:
-                session_store.update_session(phone, regStep="FIRST_NAME")
-                await send_message_via_node(phone, message=build_registration_prompt("FIRST_NAME"))
-                return {"status": "registration_gate"}
-
-            result = await hb_client.run_workflow_step(
-                phone, session["workflow"], "CONFIRM_BOOKING", session["collectedData"], slot_val
-            )
-
-        else:
-            # Text message during active session — treat as raw input for current step
-            return {"status": "continue_chat"}
-
-        return await _handle_workflow_result(phone, result, session)
-
-    # Intent Detection
-    intent = detect_medical_intent(text)
-    
+    # ── STEP 2: Pincode Resolution for Active Hospital Searches ─────────────
     is_awaiting = False
     if phone in awaiting_pincode_users:
         if time.time() - awaiting_pincode_users[phone] < 300: # 5 mins
@@ -182,62 +80,182 @@ async def whatsapp_incoming(req: Dict[str, Any]):
         else:
             del awaiting_pincode_users[phone]
             
-    if intent["isMedical"] or is_awaiting:
-        # Try to resolve zipcode
+    if is_awaiting:
         zipcode = resolve_zipcode(text, phone)
         if zipcode:
-            if phone in awaiting_pincode_users:
-                del awaiting_pincode_users[phone]
-                
-            # Find hospitals
+            del awaiting_pincode_users[phone]
             hospitals = await find_nearby_hospitals(zipcode, specialty="General", radius_meters=10000)
             list_message = build_hospital_list_message(hospitals, zipcode)
             await send_message_via_node(phone, message=list_message)
-            
-            if not intent["isMedical"]:
-                return {"status": "success"}
-        elif intent["isMedical"]:
-            awaiting_pincode_users[phone] = time.time()
-            # Ask for zipcode
-            await send_message_via_node(phone, message="I'd love to find hospitals near you! 🏥\nCould you share your area pincode?")
             return {"status": "success"}
 
-    # Normal processing (if not medical or already handled)
-    return {"status": "continue_chat"}
+    # ── STEP 3: Conversational Chat Flow (Sakhi Intelligence Pipeline) ──────
+    if not text:
+        return {"status": "continue_chat"}
 
-async def _handle_workflow_result(phone: str, result: dict, session: dict) -> dict:
-    """Dispatches the Hospital_Backend response to the correct WhatsApp message."""
-    status = result.get("status")
-    data = result.get("data", {})
-    next_step = result.get("nextStep")
+    try:
+        # ── 3.1. RESOLVE OR ONBOARD USER ────────────────────────────────────
+        user = await get_user_by_phone(phone)
+        patient = await _get_patient_details(phone)
+        patient_name = patient.get("name") if patient else None
 
-    if status == "success":
-        confirmation = build_booking_confirmation(data)
-        await send_message_via_node(phone, message=confirmation)
-        session_store.clear_session(phone)
-        return {"status": "booked"}
+        if not user:
+            # Brand new user not in sakhi_users
+            if patient and patient_name:
+                # Registered clinic patient: auto-link profile using clinic record
+                user = await create_partial_user(phone)
+                user_id = user.get("user_id") or user.get("id")
+                await update_user_profile(user_id, {"name": patient_name})
+                user["name"] = patient_name
+            else:
+                # Brand new user: trigger onboarding flow
+                user = await create_partial_user(phone)
+                user_id = user.get("user_id") or user.get("id")
+                await update_user_context(user_id, {"onboarding_step": "name"})
+                await send_message_via_node(phone, message=NAME_ONBOARDING_PROMPT)
+                return {
+                    "status": "onboarding",
+                    "response": {
+                        "reply": NAME_ONBOARDING_PROMPT,
+                        "mode": "onboarding",
+                        "intent": "ask_name",
+                        "route": "onboarding"
+                    }
+                }
 
-    if data.get("status") == "select_doctor":
-        msg = build_doctor_selection_list(data.get("doctors", []))
-        await send_message_via_node(phone, message=msg)
+        user_id = user.get("user_id") or user.get("id")
+        user_context = await get_user_context(user_id) if user_id else {}
+        current_name = user.get("name")
 
-    elif data.get("status") == "select_date":
-        msg = build_date_selection_buttons(data.get("dates", []))
-        await send_message_via_node(phone, message=msg)
+        # Sync existing clinic patient's name if missing in user profile
+        if not current_name and patient and patient_name:
+            await update_user_profile(user_id, {"name": patient_name})
+            user["name"] = patient_name
+            current_name = patient_name
 
-    elif data.get("status") == "select_slot":
-        msg = build_slot_selection_list(data.get("slots", []))
-        await send_message_via_node(phone, message=msg)
+        # If user is in onboarding step (awaiting name):
+        if not current_name or (user_context and user_context.get("onboarding_step") == "name"):
+            if is_onboarding_input_invalid(text):
+                await update_user_context(user_id, {"onboarding_step": "name", "initial_question": text})
+                reask_prompt = "I'd love to help you with that! 🌸 But first, what should I call you? (Please reply with just your name, e.g., Deepthi)"
+                await send_message_via_node(phone, message=reask_prompt)
+                return {
+                    "status": "onboarding",
+                    "response": {
+                        "reply": reask_prompt,
+                        "mode": "onboarding",
+                        "intent": "ask_name_again",
+                        "route": "onboarding"
+                    }
+                }
 
-    elif data.get("status") == "slot_conflict":
-        msg = build_slot_conflict_message(
-            data.get("message", "That slot is taken."),
-            data.get("slots", [])
+            extracted_name = await extract_name_from_onboarding(text)
+            if extracted_name:
+                await update_user_profile(user_id, {"name": extracted_name})
+                await update_user_context(user_id, {"onboarding_step": None})
+                user["name"] = extracted_name
+
+                if patient and patient.get("id"):
+                    welcome_msg = f"Nice to meet you, {extracted_name}! 🌺 Your profile is linked with your clinic records. How are you feeling today?"
+                else:
+                    welcome_msg = f"Nice to meet you, {extracted_name}! 🌺 I am Sakhi, your companion for fertility and wellness. How can I help you today?"
+
+                await send_message_via_node(phone, message=welcome_msg)
+                return {
+                    "status": "onboarding_complete",
+                    "response": {
+                        "reply": welcome_msg,
+                        "mode": "onboarding_complete",
+                        "intent": "onboarding_complete",
+                        "route": "onboarding"
+                    }
+                }
+            else:
+                reask_prompt = "I didn't quite catch that. Could you please share your name with me? (e.g., Deepthi)"
+                await send_message_via_node(phone, message=reask_prompt)
+                return {
+                    "status": "onboarding",
+                    "response": {
+                        "reply": reask_prompt,
+                        "mode": "onboarding",
+                        "intent": "ask_name_again",
+                        "route": "onboarding"
+                    }
+                }
+
+        # ── 3.2. Mid-Triage State Intercept (Hard Stop Evaluation) ───────────
+        chat_state = await _get_chat_state(user_id) if user_id else {}
+        if chat_state and chat_state.get("waiting_for_triage_reply"):
+            triage_response = await evaluate_hard_stop(user_id, text, chat_state)
+            triage_reply = triage_response.get("reply")
+            if triage_reply:
+                await send_message_via_node(phone, message=triage_reply)
+            if triage_response.get("mode") == "escalation":
+                background_tasks.add_task(
+                    record_escalation,
+                    user_id,
+                    phone or "",
+                    triage_response.get("mode"),
+                    triage_response.get("intent", ""),
+                    triage_reply or ""
+                )
+            return {"status": "success", "response": triage_response}
+
+        # ── 3.3. Database-Grounded Routing Engine (Pre-Care vs Post-Care) ────
+        routing_ctx = await get_routing_context(phone or "", text)
+        if routing_ctx.get("reply"):
+            reply = routing_ctx.get("reply")
+            await send_message_via_node(phone, message=reply)
+            if routing_ctx.get("mode") == "escalation":
+                background_tasks.add_task(
+                    record_escalation,
+                    user_id,
+                    phone or "",
+                    routing_ctx.get("mode"),
+                    routing_ctx.get("intent", ""),
+                    reply or ""
+                )
+            return {"status": "success", "response": routing_ctx}
+
+        # ── 3.4. Normal Chat Flow (Medical RAG / Smalltalk / Hospital) ───────
+        injected_context = routing_ctx.get("injected_context")
+        response_payload = await process_normal_chat_flow(
+            user_id=user_id,
+            message=text,
+            language="en",
+            user=user,
+            background_tasks=background_tasks,
+            injected_context=injected_context
         )
-        await send_message_via_node(phone, message=msg)
 
-    if next_step:
-        session_store.update_session(phone, step=next_step,
-                                     collectedData=result.get("collectedData", {}))
+        # If hospital search asked for pincode, remember user for next message
+        if response_payload.get("route") == "hospital_search" and response_payload.get("intent") == "ask pincode":
+            awaiting_pincode_users[phone] = time.time()
 
-    return {"status": "pending"}
+        reply_text = response_payload.get("reply")
+        if reply_text:
+            await send_message_via_node(phone, message=reply_text)
+
+        # Send media attachments if present
+        if response_payload.get("infographic_url"):
+            await send_message_via_node(phone, media_url=response_payload["infographic_url"])
+        if response_payload.get("youtube_link"):
+            await send_message_via_node(phone, message=response_payload["youtube_link"])
+
+        if response_payload.get("mode") == "escalation":
+            background_tasks.add_task(
+                record_escalation,
+                user_id,
+                phone or "",
+                response_payload.get("mode"),
+                response_payload.get("intent", ""),
+                reply_text or ""
+            )
+
+        return {"status": "success", "response": response_payload}
+
+    except Exception as e:
+        logger.error(f"Error processing WhatsApp message for {phone}: {e}", exc_info=True)
+        fallback_msg = "I'm sorry, I encountered an issue processing your message. Please try again in a moment. 🌸"
+        await send_message_via_node(phone, message=fallback_msg)
+        return {"status": "error", "message": str(e)}

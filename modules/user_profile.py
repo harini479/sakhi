@@ -37,7 +37,7 @@ async def create_user(
     relation: str | None = None,
 ):
     """
-    Insert a user into the 'sakhi_users' table and return the inserted row.
+    Insert a user into the 'opdesk_sakhi_users' table and return the inserted row.
     """
     user_id = generate_user_id()
 
@@ -57,7 +57,7 @@ async def create_user(
         "relation_to_patient": relation,
     }
 
-    inserted = await async_supabase_insert("sakhi_users", data)
+    inserted = await async_supabase_insert("opdesk_sakhi_users", data)
     if isinstance(inserted, list) and inserted:
         return inserted[0]
     if isinstance(inserted, dict):
@@ -71,7 +71,7 @@ async def update_relation(user_id: str, relation: str):
     if not relation:
         raise ValueError("relation is required")
     match = f"user_id=eq.{user_id}"
-    return await async_supabase_update("sakhi_users", match, {"relation_to_patient": relation})
+    return await async_supabase_update("opdesk_sakhi_users", match, {"relation_to_patient": relation})
 
 
 async def update_preferred_language(user_id: str, preferred_language: str):
@@ -80,14 +80,14 @@ async def update_preferred_language(user_id: str, preferred_language: str):
     if not preferred_language:
         raise ValueError("preferred_language is required")
     match = f"user_id=eq.{user_id}"
-    return await async_supabase_update("sakhi_users", match, {"preferred_language": preferred_language})
+    return await async_supabase_update("opdesk_sakhi_users", match, {"preferred_language": preferred_language})
 
 
 async def get_user_profile(user_id: str):
     """
     Fetch complete user profile.
     """
-    rows = await async_supabase_select("sakhi_users", select="*", filters=f"user_id=eq.{user_id}")
+    rows = await async_supabase_select("opdesk_sakhi_users", select="*", filters=f"user_id=eq.{user_id}")
 
     if not rows or not isinstance(rows, list):
         return None
@@ -106,7 +106,7 @@ async def get_user_by_phone(phone_number: str):
         return None
     hashed_phone = blind_index_phone(norm)
     # try phone_number first
-    rows = await async_supabase_select("sakhi_users", select="*", filters=f"phone_number=eq.{hashed_phone}")
+    rows = await async_supabase_select("opdesk_sakhi_users", select="*", filters=f"phone_number=eq.{hashed_phone}")
     if rows and isinstance(rows, list) and rows:
         return rows[0]
     return None
@@ -134,7 +134,7 @@ async def create_partial_user(phone_number: str):
     }
     
     # insert
-    inserted = await async_supabase_insert("sakhi_users", data)
+    inserted = await async_supabase_insert("opdesk_sakhi_users", data)
 
 
 
@@ -152,7 +152,7 @@ async def update_user_profile(user_id: str, updates: dict):
         raise ValueError("user_id is required")
     
     match = f"user_id=eq.{user_id}"
-    return await async_supabase_update("sakhi_users", match, updates)
+    return await async_supabase_update("opdesk_sakhi_users", match, updates)
 
 
 async def get_user_context(user_id: str) -> dict:
@@ -160,7 +160,7 @@ async def get_user_context(user_id: str) -> dict:
     if not user_id:
         raise ValueError("user_id is required")
     try:
-        rows = await async_supabase_select("sakhi_chat_states", select="context", filters=f"user_id=eq.{user_id}")
+        rows = await async_supabase_select("opdesk_sakhi_chat_states", select="context", filters=f"user_id=eq.{user_id}")
         if rows and isinstance(rows, list) and len(rows) > 0:
             val = rows[0].get("context")
             if val is None:
@@ -181,15 +181,15 @@ async def update_user_context(user_id: str, context: dict):
         raise ValueError("user_id is required")
 
     # Check if exists
-    rows = await async_supabase_select("sakhi_chat_states", select="user_id", filters=f"user_id=eq.{user_id}")
+    rows = await async_supabase_select("opdesk_sakhi_chat_states", select="user_id", filters=f"user_id=eq.{user_id}")
     current_context = await get_user_context(user_id)
     current_context.update(context)
     
     match = f"user_id=eq.{user_id}"
     if rows and len(rows) > 0:
-        return await async_supabase_update("sakhi_chat_states", match, {"context": current_context})
+        return await async_supabase_update("opdesk_sakhi_chat_states", match, {"context": current_context})
     else:
-        return await async_supabase_insert("sakhi_chat_states", {"user_id": user_id, "context": current_context})
+        return await async_supabase_insert("opdesk_sakhi_chat_states", {"user_id": user_id, "context": current_context})
 
 
 
@@ -204,7 +204,7 @@ async def login_user(email: str, password: str):
         raise ValueError("password is required")
     
     # Fetch user by email
-    rows = await async_supabase_select("sakhi_users", select="*", filters=f"email=eq.{email}")
+    rows = await async_supabase_select("opdesk_sakhi_users", select="*", filters=f"email=eq.{email}")
     
     if not rows or not isinstance(rows, list) or len(rows) == 0:
         return None

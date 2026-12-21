@@ -13,7 +13,7 @@ from supabase_client import supabase_select
 def inspect_db():
     print("\n--- INSPECTING MEDICAL DICTIONARY ---")
     try:
-        rows = supabase_select("sakhi_medical_dictionary", select="*")
+        rows = supabase_select("opdesk_sakhi_medical_dictionary", select="*")
         
         if not rows:
             print("Table is EMPTY.")

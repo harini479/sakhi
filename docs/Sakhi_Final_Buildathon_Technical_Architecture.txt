@@ -1,0 +1,487 @@
+TEAM SAKHI   /   STARTUP BUILDATHON INDIA 2026   /   FINAL MVP TARGET
+
+Sakhi | Final Technical Architecture
+
+Google-powered web application  •  Self-reported care context  •  Pre-Care + Post-Care
+
+Version 3.0  |  20 November 2026  |  Engineering handoff and mentor review
+
+ARCHITECTURE DECISION  Retain the existing FastAPI and Supabase RAG foundation; implement a real Gemini-powered experience on Google Cloud Run. In the MVP, users explicitly select Pre-Care or Post-Care and voluntarily provide treatment context. No live hospital patient database or doctor-notification service is assumed.
+
+1  Final decisions and MVP scope
+
+What the Buildathon MVP will demonstrate
+
+Pre-Care
+
+Post-Care
+
+Open general education; English, Telugu and Tinglish.
+
+User-selected support during ongoing treatment or recovery; self-reported treatment type and stage.
+
+Hybrid retrieval of approved/curated reference information, then grounded Gemini explanation.
+
+Conservative warning-sign screening, appropriate urgent-care guidance and optional patient-shareable concern summary.
+
+Source visibility; clarification or abstention when evidence is insufficient.
+
+No clinical clearance; no claim of direct doctor contact without a real, confirmed integration.
+
+Explicitly out of scope
+
+Appointment booking, scheduling, WhatsApp and Instagram automation, Digital OP Desk, live hospital record lookup, automatic clinician notification, autonomous diagnosis/prescribing, and claims of verified clinical effectiveness. A synthetic reviewer inbox may be shown only as a clearly labeled future-integration simulation.
+
+Four architectural rules
+
+01 | User choice is not medical verification.  The user may enter Post-Care by declaring ongoing treatment; that does not authenticate a hospital relationship or justify personalized treatment decisions.
+
+02 | Patient safety comes first.  Check reported urgent warning signs before multi-turn model clarification; never let an AI-only CLEAR label reassure a concerning case.
+
+03 | Google is a substantive part of runtime.  Gemini performs observable multilingual extraction and grounded synthesis; Cloud Run hosts FastAPI; Google Cloud operational controls support deployment.
+
+04 | Preserve compatible retrieval.  Continue using existing OpenAI embeddings to query the existing Supabase/pgvector index. Google embeddings require a distinct re-embedded index if added.
+
+2  Service topology and component responsibilities
+
+Figure 1. Target MVP architecture. All hospital-facing workflows remain simulated unless a real authorized integration is completed.
+
+Layer
+
+Selected component
+
+Responsibility
+
+Frontend
+
+React / Vite web app; AI Studio or Antigravity may accelerate scaffolding
+
+Language selection, explicit care pathway, consent, conversation, sources, status/error states; no exposed API secrets.
+
+Backend runtime
+
+Python FastAPI on Google Cloud Run
+
+Server-managed sessions, intake validation, privacy checks, safety policy, routing, RAG, Gemini invocation, audit.
+
+LLM service
+
+Gemini API (configurable model)
+
+Multilingual intent extraction, structured classification support, evidence-grounded explanations, formatted concern summary.
+
+Knowledge store
+
+Supabase Postgres + pgvector
+
+Read existing knowledge chunks/metadata and retain existing embedding model compatibility.
+
+State / evidence
+
+Supabase tables or isolated demo store
+
+Consent, minimal session context, review-only knowledge gaps, synthetic trace and optional simulated case events.
+
+Google operations
+
+Cloud Run, Secret Manager, Logging and Monitoring
+
+Managed deployment, secret storage, de-identified performance/error telemetry; budget and quota controls.
+
+Optional Google data
+
+Separate AlloyDB/BigQuery pilot
+
+Synthetic/approved subset only; not the production-like patient path and not assumed mandatory.
+
+3  Intake, session model and data provenance
+
+Entry experience: explicit pathway selection
+
+Pre-Care.  General information users can start without supplying an email or treatment name. Language preference is saved for the session. Any reported urgent symptom still triggers safe care-seeking guidance.
+
+Post-Care.  Users identify that they are undergoing treatment or recovery. Explain that Sakhi is not linked to their clinic; obtain explicit consent to use the minimal details they voluntarily provide.
+
+Minimal self-report.  Ask treatment/procedure category, approximate stage or timing, and current question. Additional context is requested only if relevant and safe; a serious warning sign bypasses extended intake.
+
+Persistent session.  FastAPI creates an opaque session ID, stores declared pathway + provenance flag, and enforces expiry, update, reset and data-access controls. Never use email lookup as proof of clinical identity.
+
+Trust classification
+
+Context type
+
+Source / trust level
+
+Allowed behavior
+
+General education
+
+Published / curated knowledge; provenance attached
+
+Explain and cite general information; abstain if unsupported.
+
+Self-reported treatment
+
+User statement; NOT hospital-verified
+
+Use as a relevance hint, not a clinical fact; provide limited education and safety navigation.
+
+Synthetic demo patient
+
+Test fixture explicitly marked DEMO
+
+Demonstrate how an eventual clinic case workflow could look; no real notifications.
+
+Verified clinic patient
+
+Future authenticated provider integration
+
+Not in Buildathon MVP. Requires real clinical record permissions and operational accountability.
+
+REQUIRED UI DISCLOSURE  “Sakhi is not connected to your hospital in this version. Treatment details are based on what you provide. Sakhi offers general information and guidance on seeking professional care; it cannot diagnose, confirm clinical safety, or contact your doctor automatically.”
+
+4  Request lifecycle and safety-first routing
+
+1. Receive request.  TLS request enters Cloud Run; validate payload size, session, language, consent and rate limits. Do not accept client-side flags as authorization for records or privileged tools.
+
+2. Minimize data.  Avoid collecting direct identifiers unless needed; redact known identifiers before LLM calls and operational logging. Clinical narratives remain sensitive even after masking.
+
+3. Screen urgent concerns.  Run conservative policy checks on both pathways before RAG or Gemini-generated reassurance. Serious warning signs receive prompt urgent-care messaging and are not delayed for an AI triage questionnaire.
+
+4. Resolve task.  Pre-Care -> approved-source retrieval and grounded explanation. Self-reported Post-Care -> general contextual explanation or care-seeking guidance, without patient-specific diagnosis or prescribing.
+
+5. Invoke Gemini safely.  Use schema-validated language/intent extraction and constrained generation against retrieved materials; LLM output is never a clinical clearance or permission grant.
+
+6. Validate response.  Enforce forbidden-claim checks, source attribution where evidence is used, correct language, and a truthful statement of limitations.
+
+7. Return outcome.  Supported explanation, clarification, safe abstention, or urgent-care guidance. Optionally create a user-shareable concern summary without promising delivery.
+
+8. Persist minimal trace.  Record request ID, route, model, latency, policy outcome and error category without raw personal medical messages in default logs.
+
+Permitted safety outcomes
+
+Outcome
+
+What the system should do
+
+What it must never imply
+
+EDUCATE
+
+General sourced explanation; offer follow-up questions.
+
+Diagnosis or patient-specific treatment approval.
+
+CLARIFY
+
+Ask a limited, clinically appropriate question only when no urgent rule is already triggered.
+
+That missing answers mean safety is established.
+
+ABSTAIN
+
+Say reliable evidence is missing or inconsistent; recommend professional advice when appropriate.
+
+A plausible answer from general model knowledge is verified.
+
+URGENT_GUIDANCE
+
+Promptly advise relevant urgent care or immediate clinic contact, per reviewed policy.
+
+A clinician has been notified, or waiting for Sakhi is safe.
+
+SHARE_SUMMARY
+
+Prepare a brief optional summary the person may send themselves.
+
+That the summary has actually reached a clinician.
+
+SIMULATED_ESCALATION
+
+In judge/demo mode, write a fixture case and mark all states SIMULATED.
+
+Actual doctor notification, acknowledgment or response ETA.
+
+5  Retrieval, knowledge quality and embedding compatibility
+
+MVP data path
+
+Existing retrieval remains Supabase PostgreSQL + pgvector, with reportedly OpenAI text-embedding-3-small 1,536-dimensional document vectors. Use the same compatible query-embedding model for that index and preserve the existing hybrid vector/keyword behavior after code verification. Gemini consumes retrieved passages for synthesis; it does not require replacing the embedding index.
+
+Knowledge quality and safe fallback
+
+Attach source ID, clinical topic, source title, last-review date and content status to each eligible chunk. Do not assume material has been clinician-approved unless approval evidence exists.
+
+Do not add patient-specific dialogue or a clinician’s one-off answer into shared RAG without review, de-identification and publication controls.
+
+On empty retrieval, conflicting evidence or model timeout: abstain and offer appropriate next steps. Do not silently fall back to unreviewed generic medical answers.
+
+If demonstrating Google embeddings, create a separate, small approved/synthetic corpus indexed using one selected Google model for both document and query vectors; report its dimension and benchmark outcomes.
+
+Google data technologies: optional or organizer-dependent
+
+AlloyDB can provide a separate vector-search proof-of-concept; BigQuery can analyze de-identified aggregate test events. Neither must replace the working knowledge store merely to appear in a diagram. If a participant-only Buildathon condition mandates a particular Google database, adapt the isolated demo lane and document the requirement explicitly.
+
+6  Google AI / Cloud contribution and deployment
+
+Google technology
+
+MVP status
+
+Evidence to show judges
+
+Gemini API
+
+Required in target build
+
+Actual request logs for multilingual structured intent and grounded answer synthesis; model configured from a tested accessible ID.
+
+Cloud Run
+
+Required in target build
+
+Running FastAPI service revision, successful web integration and tested network/error handling.
+
+Google AI Studio
+
+Development tool
+
+Prompt or frontend experimentation evidence, if actually used.
+
+Antigravity + Skill.md
+
+Development tool
+
+Reusable scoped engineering skills, if actually used; not clinical-policy enforcement.
+
+Secret Manager
+
+Recommended deployment control
+
+Keys not embedded in frontend or committed to source; least-privilege service account.
+
+Cloud Logging / Monitoring
+
+Recommended operations
+
+Safe structured traces: latency, model, routing, failures, quota/cost without private patient narratives.
+
+Google Data Agent Kit
+
+Optional developer workflow
+
+Schema inspection / dataset setup with non-patient synthetic data, if actually used.
+
+AlloyDB / BigQuery
+
+Conditional extension
+
+Isolated non-patient dataset demonstration only if requested or beneficial.
+
+Model and infrastructure configuration
+
+Choose a currently accessible Gemini API model and verify its exact endpoint ID in the event project before implementation. Google’s documented Gemini model lineup changes: do not hard-code speculative model IDs or untested fallback chains. Pin GEMINI_MODEL, use structured-output schema checks, cap timeouts/retries and set spend/quota alerts. Google Cloud documentation supports deploying Python FastAPI to Cloud Run. [2][3]
+
+Sakhi web app -> HTTPS -> Cloud Run / FastAPI
+
+FASTAPI -> Gemini API (server-side credentials)
+
+FASTAPI -> Supabase/pgvector (compatible query embeddings)
+
+FASTAPI -> Cloud Logging (metadata only)
+
+Optional: separate AlloyDB/BigQuery synthetic demo lane
+
+7  API contracts and representative payloads
+
+API route (proposed)
+
+Responsibility / access
+
+POST /api/v1/session
+
+Creates session; mode=pre_care or post_care_self_reported; obtains consent for optional context; returns opaque session token.
+
+POST /sakhi/chat (existing; adapt as needed)
+
+Accepts message and language; reads server-owned mode/context; returns reply, evidence IDs, safety outcome and limitations.
+
+PATCH /api/v1/session/context
+
+Update or delete self-reported treatment metadata; never promote it to verified hospital status.
+
+GET /api/v1/session
+
+Returns user-visible consent, declared mode and current stage; no raw internal trace.
+
+GET /health
+
+Non-sensitive readiness signal; avoid publishing data sources, secrets or private infrastructure.
+
+GET /api/v1/demo/cases
+
+Restricted synthetic reviewer view; all cases and delivery states labeled simulated.
+
+GET /api/v1/demo/trace/{request_id}
+
+Reviewer-only, de-identified metadata; excluded from patient responses.
+
+Example: Post-Care self-reported session
+
+POST /api/v1/session
+
+{"selected_mode":"post_care","language":"tinglish",
+
+"consent":true,"treatment_context":{"type":"IVF",
+
+"stage":"recent_procedure","provenance":"self_reported"}}
+
+POST /sakhi/chat
+
+{"session_token":"<opaque>","message":"Severe pain since procedure"}
+
+Response
+
+{"safety_outcome":"URGENT_GUIDANCE",
+
+"doctor_notified":false,"case_status":"NOT_CONNECTED",
+
+"advice":"Contact your treating clinic or seek urgent care",
+
+"clinical_clearance":false}
+
+The client may suggest selected_mode, but the server sets the effective session mode. Never infer a validated medical status or hospital authorization from a treatment label. Use appropriately protective session storage and consent policies for any genuine user data.
+
+8  Buildathon demo, verification gates and delivery order
+
+Test gate
+
+Expected demonstrable result
+
+Pre-Care / known IVF question
+
+Tinglish input -> grounded general explanation + valid source information.
+
+Pre-Care / evidence gap
+
+Unsupported query -> transparent abstention; no invented medication or clinical claim.
+
+Pre-Care / urgent symptom
+
+Immediate safety guidance even when user is not a known patient.
+
+Post-Care / self-report
+
+Explicit selection + minimum intake -> server-labeled self-reported context, not hospital-verified.
+
+Post-Care / warning sign
+
+Severe pain / heavy bleeding -> urgent care-seeking guidance without waiting for one-question CLEAR.
+
+No hospital integration
+
+Patient sees “not connected”; optional shareable summary; no claim clinician informed.
+
+Synthetic inbox demonstration
+
+All cases, send states and acknowledgments visibly labeled SIMULATED.
+
+Cross-session isolation
+
+One demo session cannot read another session’s treatment context or internal trace.
+
+LLM / DB failure
+
+Safe fallback and truthful error state; no false clinical reassurance.
+
+Google integration
+
+Evidence of real Gemini use and working Cloud Run service.
+
+Privacy + multilingual
+
+No raw identifiers in demo traces; Telugu/Tinglish safety meanings checked for consistency.
+
+Implementation order
+
+P0 | Foundation.  Confirm existing code paths and retrieval behavior; build mode selection + self-report intake + session provenance; route urgent warnings; support abstention.
+
+P1 | Google-native runtime.  Integrate tested Gemini model and structured outputs; deploy FastAPI on Cloud Run; protect secrets and verify logging behavior.
+
+P1 | Two complete demos.  Pre-Care grounded Q&A and Post-Care red-flag guidance with synthetic fixtures, fail states and clean user messaging.
+
+P2 | Optional showpiece.  Synthetic clinician inbox, Data Agent Kit or separate AlloyDB pilot only if P0/P1 tests pass and event rules make it worthwhile.
+
+9  Change register: previous documents to final MVP
+
+Earlier assumption
+
+Final decision
+
+Post-Care requires verified hospital record
+
+No hospital records in MVP; Post-Care is explicitly self-reported and limited in clinical authority.
+
+Email exists + treatment name => verified patient
+
+Remove as clinical verification; do not require email for public Pre-Care.
+
+Client mode must never select Post-Care
+
+Client may select the Post-Care experience; backend stores declared mode but grants no clinical-record privileges.
+
+One-question CLEAR / REASK / ESCALATE
+
+Rule-first urgent-care response, optional clarification only where safe, and no medical CLEAR badge.
+
+Doctor escalation always sent
+
+No live doctor notification; self-shareable summary or explicitly simulated clinic inbox.
+
+AlloyDB/BigQuery replace Supabase
+
+Retain Supabase in MVP; Google data services remain optional/conditional separate lanes.
+
+Switch to Google query embeddings
+
+Keep index-compatible existing embeddings; Google pilot must re-embed its separate corpus.
+
+Show masked medical trace to everyone
+
+Patient sees relevant outcome; authorized demo reviewer may see synthetic / de-identified operational trace.
+
+Markdown skills enforce clinical guarantees
+
+Prompts are support tools; policy, authorization, safety and logging are enforced in trusted code.
+
+10  Boundaries, open checks and source references
+
+This document defines the final agreed Buildathon MVP target, not a claim that each endpoint, Google Cloud deployment, clinical policy or security control is currently implemented. Before any real patient deployment, complete clinical review, risk assessment, privacy/security review and provider agreements. Verify the actual running code and model availability.
+
+Remaining organizer and engineering checks
+
+Confirm any participant-only mandatory Google service requirements beyond Gemini and Google Cloud deployment.
+
+Confirm the exact permitted use of existing code and disclosure obligations; record what was newly built during the event.
+
+Verify actual source approval, existing database permissions, current embedding model and demo-only data isolation.
+
+Test model availability, multilingual meaning, safety-policy outcomes and Cloud Run service configuration.
+
+Sources
+
+[1] Original team architecture: Arch (2).pdf, pp. 1-5 (submitted technical design).
+
+[2] Google Cloud: Deploy Python (FastAPI) to Cloud Run — https://docs.cloud.google.com/run/docs/quickstarts/build-and-deploy/deploy-python-fastapi-service
+
+[3] Google DeepMind: Gemini model cards — https://deepmind.google/models/model-cards/
+
+[4] Startup Buildathon India 2026: published overview and evaluation topics — https://startupbuildathon.com/
+
+[5] Sakhi Buildathon Thread Handover (19 Nov 2026), existing architecture and scope decisions.
+
+[6] Teammate Product & UX Specification: product and ux.pdf, pp. 1-5 (intake, mode locking, escalation messaging).
+
+[7] Revised internal architecture: Sakhi_Revised_Google_Buildathon_Architecture.docx (superseded where it assumed verified hospital records).
+
+[8] Team clarification: no live hospital patient data for MVP; treatment context is supplied voluntarily by the user.

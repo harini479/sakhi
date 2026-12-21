@@ -17,6 +17,7 @@ from modules.text_utils import (
 )
 from modules.hybrid_search import hybrid_search_query, format_hybrid_context
 from modules.concurrency import guarded_llm_call
+from modules.rag_fallback import build_chunk_fallback
 
 # Load env variables (ensure .env is loaded)
 load_dotenv()
@@ -118,7 +119,11 @@ def is_mostly_english(text: str) -> bool:
     # Tinglish might have 'is' or 'and' but rarely 'the', 'of', 'for' in valid grammatical positions.
     return ratio > 0.15
 
-async def force_rewrite_to_tinglish(text: str, user_name: Optional[str] = None) -> str:
+async def force_rewrite_to_tinglish(
+    text: str,
+    user_name: Optional[str] = None,
+    injected_context: Optional[str] = None
+) -> str:
     """
     Forcefully rewrite text into Tinglish (Roman script).
     Splits content into Main Body and Follow-ups to process them separately.
@@ -199,6 +204,9 @@ async def force_rewrite_to_tinglish(text: str, user_name: Optional[str] = None) 
     else:
          system_prompt_body += "9. The user's name is UNKNOWN. Do NOT use any name or title (like Ma'am/Sir/Aayi). Just start the sentence.\n"
 
+    if injected_context:
+         system_prompt_body = f"SYSTEM INSTRUCTION (HIGHEST PRIORITY): {injected_context}\n\n" + system_prompt_body
+
     try:
         completion = await guarded_llm_call(client.chat.completions.create(
             model="gpt-4o-mini",
@@ -271,7 +279,11 @@ async def force_rewrite_to_tinglish(text: str, user_name: Optional[str] = None) 
     # 4. COMBINE
     return (rewritten_body + rewritten_followups).rstrip()
 
-async def force_rewrite_to_telugu(text: str, user_name: Optional[str] = None) -> str:
+async def force_rewrite_to_telugu(
+    text: str,
+    user_name: Optional[str] = None,
+    injected_context: Optional[str] = None
+) -> str:
     """
     Forcefully rewrite text into Colloquial Telugu (Telugu Script).
     Splits content into Main Body and Follow-ups to process them separately.
@@ -479,7 +491,160 @@ async def _ensure_followup_questions(
     return base_text + build_followup_section(followups)
 
 # =============================================================================
-# PUBLIC FUNCTIONS
+# CLINICAL PIPELINE FUNCTIONS
+# =============================================================================
+
+async def detect_language_llm(message: str) -> str:
+    """
+    Detect language using LLM for the clinical pipeline.
+    Returns: "English", "Telugu", "Tinglish", or "Hindi"
+    """
+    from modules.sakhi_clinical_prompt import LANGUAGE_DETECT_PROMPT
+
+    # Fast path: check for Telugu script
+    if contains_telugu_unicode(message):
+        return "Telugu"
+
+    try:
+        import json as _json
+        completion = await guarded_llm_call(client.chat.completions.create(
+            model="gpt-4o-mini",
+            messages=[
+                {"role": "system", "content": LANGUAGE_DETECT_PROMPT},
+                {"role": "user", "content": message},
+            ],
+            temperature=0.0,
+            response_format={"type": "json_object"},
+            max_tokens=30,
+        ))
+        data = _json.loads(completion.choices[0].message.content)
+        lang = data.get("language", "English")
+
+        # Refinement: if LLM says Telugu but no Telugu script, it's Tinglish
+        if lang.lower() == "telugu" and not contains_telugu_unicode(message):
+            return "Tinglish"
+        return lang
+    except Exception as e:
+        logger.error(f"Language detection error: {e}")
+        return "English"
+
+
+async def generate_clinical_response(
+    prompt: str,
+    medical_context: str,
+    department: str,
+    treatment_stage: str,
+    patient_notes: str,
+    target_lang: str,
+    history: Optional[List[Dict[str, str]]] = None,
+    user_name: Optional[str] = None,
+) -> str:
+    """
+    Generate a response grounded ONLY in the retrieved medical knowledge.
+    This replaces generate_medical_response for the clinical pipeline.
+
+    The LLM is responsible only for explaining, summarizing, and personalizing —
+    never for making clinical decisions.
+    """
+    import time
+    from modules.sakhi_clinical_prompt import (
+        CLINICAL_RESPONSE_SYSTEM_PROMPT,
+        LANGUAGE_LOCK_PROMPT,
+    )
+
+    t_start = time.time()
+
+    safe_name = _friendly_name(user_name)
+    history_block = _build_history_block(history)
+
+    name_block = (
+        f"USER NAME: {safe_name}\nAddress the user by this name.\n"
+        if safe_name
+        else
+        "USER NAME: NONE\n"
+        "CRITICAL: Do NOT use any name, title, or filler word.\n"
+    )
+
+    # Build the full system prompt
+    notes_block = f"Notes: {patient_notes}" if patient_notes else ""
+
+    system_content = (
+        f"{LANGUAGE_LOCK_PROMPT}\n"
+        f"TARGET LANGUAGE: {target_lang.upper()}\n\n"
+        + CLINICAL_RESPONSE_SYSTEM_PROMPT.format(
+            medical_context=medical_context,
+            department=department or "Not specified",
+            treatment_stage=treatment_stage or "Not specified",
+            patient_notes=notes_block,
+        )
+        + f"\n{name_block}\n"
+        + history_block
+    )
+
+    try:
+        completion = await guarded_llm_call(client.chat.completions.create(
+            model="gpt-4o-mini",
+            messages=[
+                {"role": "system", "content": system_content},
+                {"role": "user", "content": prompt},
+            ],
+            temperature=0.3,
+        ))
+        response_text = completion.choices[0].message.content.strip()
+
+        # Truncate and clean
+        response_text = truncate_response(response_text).rstrip()
+
+        # Language enforcement
+        if target_lang.lower() == "tinglish":
+            if contains_telugu_unicode(response_text) or is_mostly_english(response_text):
+                response_text = await force_rewrite_to_tinglish(response_text, user_name=user_name)
+        elif target_lang.lower() == "telugu":
+            if not contains_telugu_unicode(response_text):
+                response_text = await force_rewrite_to_telugu(response_text, user_name=user_name)
+
+        t_end = time.time()
+        logger.info(f"[TIMING] Clinical Response: {t_end - t_start:.2f}s")
+
+        return response_text
+
+    except Exception as e:
+        logger.error(f"Clinical response generation error: {e}")
+        return "I'm having trouble processing your question right now. Your doctor's team has been notified."
+
+
+async def check_response_safety(response: str, context: str) -> dict:
+    """
+    Checks if the generated response is safe (grounded in context, no diagnoses, etc.)
+    Returns: {"safe": True/False, "reason": "..."}
+    """
+    from modules.sakhi_clinical_prompt import SAFETY_CHECK_PROMPT
+    import json as _json
+
+    try:
+        completion = await guarded_llm_call(client.chat.completions.create(
+            model="gpt-4o-mini",
+            messages=[
+                {"role": "system", "content": SAFETY_CHECK_PROMPT},
+                {"role": "user", "content": f"Context:\n{context}\n\nResponse:\n{response}"},
+            ],
+            temperature=0.0,
+            response_format={"type": "json_object"},
+            max_tokens=100,
+        ))
+        data = _json.loads(completion.choices[0].message.content)
+        return {
+            "safe": data.get("safe", True),
+            "reason": data.get("reason", ""),
+        }
+    except Exception as e:
+        logger.error(f"Safety check error: {e}")
+        # Fail open for now — log the error but don't block
+        return {"safe": True, "reason": f"Safety check failed: {e}"}
+
+
+# =============================================================================
+# LEGACY PUBLIC FUNCTIONS (kept for backward compatibility during migration)
 # =============================================================================
 
 async def classify_message(message: str, history: List[Dict[str, Any]] = None) -> Dict[str, Any]:
@@ -526,7 +691,9 @@ async def classify_message(message: str, history: List[Dict[str, Any]] = None) -
                 
     except Exception as e:
         logger.error(f"Classification error: {e}")
-        signal = "SMALLTALK" # Fail safe
+        normalized = (message or "").strip().lower()
+        casual_greetings = {"hi", "hello", "hey", "hii", "hiii", "namaste", "thanks", "thank you", "bye", "ok", "okay"}
+        signal = "SMALLTALK" if normalized in casual_greetings else "MEDICAL"
 
     return {
         "language": detected_lang,
@@ -621,7 +788,14 @@ async def generate_smalltalk_response(
 
     except Exception as e:
         logger.error(f"Smalltalk gen error: {e}")
-        return "I am sorry, I am having trouble thinking right now."
+        fallback_reply, chunks = await build_chunk_fallback(
+            prompt,
+            target_lang=target_lang,
+            user_name=user_name,
+        )
+        if chunks:
+            return fallback_reply
+        return f"Hello{' ' + safe_name if safe_name else ''}! How can I support you with fertility, pregnancy, or parenting today?"
 
 async def generate_medical_response(
     prompt: str,
@@ -635,7 +809,12 @@ async def generate_medical_response(
     
     # 1. RAG Retrieval (Hybrid)
     t_rag_s = time.time()
-    kb_results, best_score = await hybrid_search_query(prompt)
+    kb_results: List[dict] = []
+    best_score = 0.0
+    try:
+        kb_results, best_score = await hybrid_search_query(prompt)
+    except Exception as e:
+        logger.error(f"Hybrid RAG retrieval error: {e}")
     t_rag_e = time.time()
     
     context_text = format_hybrid_context(kb_results, best_score)
@@ -686,6 +865,9 @@ async def generate_medical_response(
         f"{history_block}"
     )
 
+    if injected_context:
+        system_content = f"SYSTEM INSTRUCTION (HIGHEST PRIORITY): {injected_context}\n\n" + system_content
+
     # 3. LLM Generation
     try:
         t_llm_s = time.time()
@@ -726,7 +908,12 @@ async def generate_medical_response(
 
     except Exception as e:
         logger.error(f"Medical gen error: {e}")
-        return "I encountered an error processing your medical query.", []
+        return await build_chunk_fallback(
+            prompt,
+            existing_chunks=kb_results,
+            target_lang=target_lang,
+            user_name=user_name,
+        )
 
 
 # =============================================================================

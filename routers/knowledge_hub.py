@@ -81,7 +81,7 @@ async def get_knowledge_hub_recommendations(
         # ----------------------------------------------------------------
         filters = f"category=eq.{category}&language=eq.{lang}"
         rows = await async_supabase_select(
-            table="sakhi_knowledge_nodes",
+            table="opdesk_sakhi_knowledge_nodes",
             select="id,title,summary,category,language,infographic_url,youtube_link",
             filters=filters,
             limit=limit,

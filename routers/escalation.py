@@ -28,7 +28,7 @@ async def get_patient_escalation_details(user_id: str):
         # 3. Fetch Escalation Metadata
         escalation_metadata = None
         escalations = await async_supabase_select(
-            "sakhi_escalations",
+            "opdesk_sakhi_escalations",
             select="*",
             filters=f"user_id=eq.{user_id}",
         )

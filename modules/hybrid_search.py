@@ -1,3 +1,4 @@
+import asyncio
 import math
 import logging
 from typing import List, Dict, Any, Tuple, Optional
@@ -29,10 +30,34 @@ def log_sigmoid_normalization(rank: float, k: float = 1.0, x0: float = 2.0) -> f
     
     return normalized
 
+async def _log_retrieval_gap(
+    question: str,
+    best_score: float,
+    journey_stage: Optional[str] = None,
+    user_id: str = "rag_system",
+) -> None:
+    """Component 10 hook: non-blocking logging of <0.4 and <0.85 retrieval misses."""
+    try:
+        from modules.user_rewards import NEW_QUESTION_THRESHOLD, store_new_question
+
+        gap_reason = "low_similarity_lt_0_4" if best_score < NEW_QUESTION_THRESHOLD else "integrity_gate_lt_0_85"
+        await store_new_question(
+            user_id=user_id,
+            question=question,
+            similarity=best_score,
+            journey_stage=journey_stage,
+            gap_reason=gap_reason,
+        )
+    except Exception as exc:
+        logger.debug(f"Gap logger skipped: {exc}")
+
+
 async def hybrid_search_query(
     user_question: str, 
     match_count: int = 5,
-    match_threshold: float = 0.3
+    match_threshold: float = 0.3,
+    journey_stage: Optional[str] = None,
+    log_gaps: bool = True,
 ) -> Tuple[List[Dict[str, Any]], float]:
     """
     Executes a multi-lane retrieval (Hybrid RAG):
@@ -45,41 +70,53 @@ async def hybrid_search_query(
     """
     logger.info(f"Executing Hybrid RAG for: {user_question}")
     
-    # 1. Generate Embedding for Lane A
-    query_vector = await async_generate_embedding(user_question)
-    
+    # 1. Generate Embedding for Lane A (skip vector lanes if OpenAI embedding fails)
+    query_vector = None
+    try:
+        query_vector = await async_generate_embedding(user_question)
+    except Exception as e:
+        logger.warning(f"Embedding generation failed, continuing with keyword/table fallback: {e}")
+
     # 2. Lane A: Semantic Search
     vector_results = []
-    try:
-        # Using Sakhi-prefixed RPC match_sakhi_knowledge_nodes_vector
-        vector_results = await async_supabase_rpc("match_sakhi_knowledge_nodes_vector", {
-            "query_embedding": query_vector,
-            "match_threshold": match_threshold,
-            "match_count": match_count
-        }) or []
-    except Exception as e:
-        logger.error(f"Lane A (Semantic) failed: {e}")
+    if query_vector is not None:
+        try:
+            # Using Sakhi-prefixed RPC match_sakhi_knowledge_nodes_vector
+            rpc_params: Dict[str, Any] = {
+                "query_embedding": query_vector,
+                "match_threshold": match_threshold,
+                "match_count": match_count
+            }
+            if journey_stage:
+                rpc_params["filter_journey_stage"] = journey_stage
+            vector_results = await async_supabase_rpc("match_sakhi_knowledge_nodes_vector", rpc_params) or []
+        except Exception as e:
+            logger.error(f"Lane A (Semantic) failed: {e}")
 
     # 3. Lane B: Keyword Search
     keyword_results = []
     try:
         # Using Sakhi-prefixed RPC match_sakhi_knowledge_nodes_keyword
-        keyword_results = await async_supabase_rpc("match_sakhi_knowledge_nodes_keyword", {
+        kw_params: Dict[str, Any] = {
             "query_text": user_question,
             "match_count": match_count
-        }) or []
+        }
+        if journey_stage:
+            kw_params["filter_journey_stage"] = journey_stage
+        keyword_results = await async_supabase_rpc("match_sakhi_knowledge_nodes_keyword", kw_params) or []
     except Exception as e:
         logger.error(f"Lane B (Keyword) failed: {e}")
 
     # 4. Lane C: FAQ Search (for YouTube videos and infographics)
     faq_results = []
-    try:
-        faq_results = await async_supabase_rpc("match_faq", {
-            "query_embedding": query_vector,
-            "match_count": match_count
-        }) or []
-    except Exception as e:
-        logger.error(f"Lane C (FAQ) failed: {e}")
+    if query_vector is not None:
+        try:
+            faq_results = await async_supabase_rpc("match_faq", {
+                "query_embedding": query_vector,
+                "match_count": match_count
+            }) or []
+        except Exception as e:
+            logger.error(f"Lane C (FAQ) failed: {e}")
 
     # 5. Weighted Fusion Gate
     fused_results = {}
@@ -149,6 +186,19 @@ async def hybrid_search_query(
             item["_fusion_score"] = item.get("similarity", 0.0)
             final_results.append(item)
 
+    if not final_results:
+        try:
+            from modules.rag_fallback import retrieve_chunks_without_llm
+            final_results = await retrieve_chunks_without_llm(user_question, match_count=match_count)
+        except Exception as e:
+            logger.error(f"Non-LLM chunk fallback failed: {e}")
+
+    if log_gaps and best_score < INTEGRITY_THRESHOLD and user_question.strip():
+        try:
+            asyncio.create_task(_log_retrieval_gap(user_question, best_score, journey_stage=journey_stage))
+        except Exception:
+            pass
+
     return final_results, best_score
 
 def format_hybrid_context(nodes: List[Dict[str, Any]], best_score: float) -> str:
@@ -171,11 +221,23 @@ def format_hybrid_context(nodes: List[Dict[str, Any]], best_score: float) -> str
         # New RESS Model: Prefer 'display_text' (cited medical answer) Over 'content'
         content = node.get("display_text") or node.get("content", "")
         
-        # Add metadata for GPS tracking (H1 > H2 > H3)
-        breadcrumbs = node.get("metadata", {}).get("breadcrumbs", "")
+        # Add metadata for GPS tracking (H1 > H2 > H3) + source provenance
+        metadata = node.get("metadata") or {}
+        breadcrumbs = metadata.get("breadcrumbs", "")
         header = f"[{breadcrumbs}] {title}" if breadcrumbs else title
-        
-        part = f"--- ({level}) {header} ---\n{content}\n"
+        source_name = node.get("source")
+        source_url = node.get("source_url")
+        topic = node.get("topic")
+        provenance_parts = []
+        if source_name:
+            provenance_parts.append(f"Source: {source_name}")
+        if topic:
+            provenance_parts.append(f"Topic: {topic}")
+        if source_url:
+            provenance_parts.append(f"URL: {source_url}")
+        provenance_line = f"\n[{' | '.join(provenance_parts)}]" if provenance_parts else ""
+
+        part = f"--- ({level}) {header} ---{provenance_line}\n{content}\n"
         context_parts.append(part)
         
     return "\n".join(context_parts)

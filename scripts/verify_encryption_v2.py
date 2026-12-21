@@ -21,7 +21,7 @@ async def verify_encryption_flow():
     print(f"📝 1. Saving Message: '{original_msg}'")
     
     try:
-        # A. Save (Encrypts -> Inserts to 'sakhi_encrypted_chats')
+        # A. Save (Encrypts -> Inserts to 'opdesk_sakhi_encrypted_chats')
         # Note: This will perform REAL DB INSERT.
         result = save_user_message(user_id, original_msg, "en")
         print(f"   [DB Insert Result]: SUCCESS (Row ID: {result[0]['id'] if result else 'Unknown'})")
@@ -48,11 +48,11 @@ async def verify_encryption_flow():
         if found:
             print("\n🎉 SUCCESS: Data is being encrypted, stored securely, and decrypted correctly.")
         else:
-            print("\n⚠️ WARNING: Message not found. (Did you create the 'sakhi_encrypted_chats' table using setup_encryption.sql?)")
+            print("\n⚠️ WARNING: Message not found. (Did you create the 'opdesk_sakhi_encrypted_chats' table using setup_encryption.sql?)")
 
     except Exception as e:
         print(f"\n❌ ERROR: {e}")
-        if 'relation "sakhi_encrypted_chats" does not exist' in str(e):
+        if 'relation "opdesk_sakhi_encrypted_chats" does not exist' in str(e):
             print("\n💡 ACTION REQUIRED: Run 'setup_encryption.sql' in Supabase SQL Editor.")
 
 if __name__ == "__main__":

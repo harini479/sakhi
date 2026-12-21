@@ -119,7 +119,7 @@ async def seed_data():
     # for p in PATIENTS:
     #     patient_id = str(uuid.uuid4())
     #     print(f"Creating patient {p['name']} ({p['mobile']})...")
-    #     supabase_insert("sakhi_clinic_patients", {
+    #     supabase_insert("opdesk_sakhi_clinic_patients", {
     #         "id": patient_id,
     #         "name": p["name"],
     #         "mobile": p["mobile"],
@@ -129,7 +129,7 @@ async def seed_data():
     #     })
     #     
     #     treatment_id = str(uuid.uuid4())
-    #     supabase_insert("sakhi_clinic_treatments", {
+    #     supabase_insert("opdesk_sakhi_clinic_treatments", {
     #         "id": treatment_id,
     #         "patient_id": patient_id,
     #         "clinic_id": CLINIC_ID,
@@ -144,7 +144,7 @@ async def seed_data():
     for r in RULES:
         print(f"Processing Rule: {r['scenario']}")
         emb = await async_generate_embedding(r['scenario'])
-        supabase_insert("sakhi_clinical_rules", {
+        supabase_insert("opdesk_sakhi_clinical_rules", {
             "clinic_id": CLINIC_ID,
             "doctor_id": DOCTOR_ID,
             "department": r["department"],
@@ -163,7 +163,7 @@ async def seed_data():
         print(f"Processing Knowledge: {k['sub_category']}")
         text_to_embed = f"{k['category']} - {k['sub_category']}: {k['content']}"
         emb = await async_generate_embedding(text_to_embed)
-        supabase_insert("sakhi_medical_knowledge", {
+        supabase_insert("opdesk_sakhi_medical_knowledge", {
             "clinic_id": CLINIC_ID,
             "doctor_id": DOCTOR_ID,
             "category": k["category"],

@@ -113,8 +113,8 @@ _async_http_client: Optional[httpx.AsyncClient] = None
 
 import os
 
-MAX_KEEPALIVE_CONNECTIONS = int(os.getenv("HTTPX_MAX_KEEPALIVE", "200"))
-MAX_CONNECTIONS = int(os.getenv("HTTPX_MAX_CONNECTIONS", "2000"))
+MAX_KEEPALIVE_CONNECTIONS = int(os.getenv("HTTPX_MAX_KEEPALIVE", "20"))
+MAX_CONNECTIONS = int(os.getenv("HTTPX_MAX_CONNECTIONS", "100"))
 
 _POOL_LIMITS = httpx.Limits(
     max_keepalive_connections=MAX_KEEPALIVE_CONNECTIONS,

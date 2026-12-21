@@ -63,9 +63,9 @@ def process_h3_section(node: Dict[str, Any], path_stack: List[str]):
     }
 
     try:
-        # A. Insert Parent into 'sakhi_sections'
+        # A. Insert Parent into 'opdesk_sakhi_sections'
         print(f"Inserting Parent: {header_path}")
-        response_data = supabase_insert("sakhi_sections", parent_data)
+        response_data = supabase_insert("opdesk_sakhi_sections", parent_data)
         
         if not response_data:
             print(f"Error: DB returned no data for section: {header_path}")
@@ -91,8 +91,8 @@ def process_h3_section(node: Dict[str, Any], path_stack: List[str]):
                 # "metadata": {"source_id": chunk_item.get("source_id")} 
             }
             
-            # Insert into 'sakhi_section_chunks'
-            supabase_insert("sakhi_section_chunks", child_data)
+            # Insert into 'opdesk_sakhi_section_chunks'
+            supabase_insert("opdesk_sakhi_section_chunks", child_data)
             print(f"  -> Ingested Chunk {i+1}/{len(chunks)}")
 
     except Exception as e:

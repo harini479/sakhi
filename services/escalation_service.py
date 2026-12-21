@@ -13,6 +13,10 @@ async def record_escalation(user_id: str, phone_number: str, mode: str, intent: 
     try:
         # Fetch clinic_id and doctor_id if the user is a registered patient
         patient = await _get_patient_details(phone_number)
+        if not patient or not patient.get("id"):
+            logger.info(f"Skipping escalation record for unregistered patient/user {user_id} ({phone_number})")
+            return
+
         clinic_id = patient.get("clinic_id")
         doctor_id = patient.get("assigned_doctor_id")
         patient_id = patient.get("id")
@@ -35,7 +39,7 @@ async def record_escalation(user_id: str, phone_number: str, mode: str, intent: 
         }
 
         # Insert into database
-        await async_supabase_insert("sakhi_escalations", escalation_data)
+        await async_supabase_insert("opdesk_sakhi_escalations", escalation_data)
         logger.info(f"Successfully recorded escalation for user {user_id}")
 
     except Exception as e:

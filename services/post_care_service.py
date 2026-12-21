@@ -73,7 +73,7 @@ async def process_symptom_track(
         logger.warning(f"RPC match_clinical_rules failed or not found, falling back to direct select: {e}")
         # Fallback: direct select
         filters = f"treatment_stage=eq.{treatment_stage}"
-        rules = await async_supabase_select("sakhi_clinical_rules", select="*", filters=filters)
+        rules = await async_supabase_select("opdesk_sakhi_clinical_rules", select="*", filters=filters)
         
         # Fallback Python-side vector matching
         if isinstance(rules, list) and query_embedding:
@@ -89,19 +89,29 @@ async def process_symptom_track(
 
     if not rules or not isinstance(rules, list):
         return {
-            "reply": "I'm sorry, I don't have enough clinical data for that symptom right now. Let me connect you to a care coordinator.",
+            "reply": "I want to ensure you get the most accurate medical guidance. Since I don't have a specific rule on file for this symptom from your doctor, I am connecting you with your clinic care team right away. 🌸",
             "mode": "escalation",
-            "intent": "escalation"
+            "intent": "no_rule_escalation",
+            "route": "post-care"
         }
 
     best_rule = rules[0]
+    sim_score = best_rule.get("similarity", best_rule.get("_sim", 1.0))
+    if sim_score is not None and sim_score < 0.50:
+        return {
+            "reply": "I want to ensure you get the most accurate medical guidance. Since I don't have a specific rule on file for this symptom from your doctor, I am connecting you with your clinic care team right away. 🌸",
+            "mode": "escalation",
+            "intent": "low_confidence_escalation",
+            "route": "post-care"
+        }
     
-    # 3. Emergency Check
+    # 3. Emergency Check (Directly from database emergency_flag)
     if best_rule.get("emergency_flag"):
         return {
-            "reply": "Please don't worry, but based on your symptoms, it's best to have a doctor look at this right away. Please contact your doctor or visit the nearest clinic just to be safe. We want to make sure everything is okay! 💜",
+            "reply": "🚨 Based on your reported symptoms and clinical guidance on file, it's best to have a doctor look at this right away. Please contact your doctor or visit the nearest clinic immediately. We want to make sure you are safe! 💜",
             "mode": "emergency",
-            "intent": "emergency"
+            "intent": "emergency",
+            "route": "post-care"
         }
 
     # 4. Provisional + 1 Rule
@@ -114,7 +124,9 @@ async def process_symptom_track(
         "waiting_for_triage_reply": True,
         "escalation_trigger": escalation_trigger,
         "provisional_answer": provisional,
-        "original_symptom": message
+        "original_symptom": message,
+        "clarifying_question": clarifying_q,
+        "triage_retry_count": 0
     }
     await _update_chat_state(user_id, state)
 
@@ -124,7 +136,8 @@ async def process_symptom_track(
     return {
         "reply": final_reply,
         "mode": "post_care_triage",
-        "intent": "symptom_triage"
+        "intent": "symptom_triage",
+        "route": "post-care"
     }
 
 async def process_education_track(
@@ -162,7 +175,7 @@ async def process_education_track(
         logger.warning(f"RPC match_medical_knowledge failed, falling back to direct select: {e}")
         # Fallback: direct select
         filters = f"category=eq.{category}"
-        docs = await async_supabase_select("sakhi_medical_knowledge", select="*", filters=filters)
+        docs = await async_supabase_select("opdesk_sakhi_medical_knowledge", select="*", filters=filters)
         
         # Fallback Python-side vector matching
         if isinstance(docs, list) and query_embedding:
@@ -187,9 +200,10 @@ async def process_education_track(
     # Confidence Gate Check
     if not docs or similarity_score < 0.60: # Slightly relaxed threshold for education fallbacks
         return {
-            "reply": "I want to be absolutely sure about your recovery guidelines, but I don't have a confident match for this question. Let me transfer you to a human expert.",
+            "reply": "I'm sorry, I don't have specific information on that right now. Please check with your clinic for more details.",
             "mode": "escalation",
-            "intent": "low_confidence_escalation"
+            "intent": "low_confidence_escalation",
+            "route": "post-care"
         }
 
     # Phase 5: Action & Zero-Trust Validation
@@ -226,7 +240,8 @@ async def process_education_track(
         return {
             "reply": audited_response,
             "mode": "post_care_education",
-            "intent": "education"
+            "intent": "education",
+            "route": "post-care"
         }
         
     except Exception as e:
@@ -244,9 +259,16 @@ async def evaluate_hard_stop(
 ) -> Dict[str, Any]:
     """
     Implements Phase 3: The Hard Stop Evaluation.
-    Evaluates the user's answer against the escalation trigger.
+    Evaluates the user's answer against the escalation trigger and clarifying question.
+    Handles:
+    - ESCALATE: Meets red-flag trigger or alarming condition.
+    - CLEAR: Patient provided variable / answered safely.
+    - REASK: Patient did NOT answer the clarifying question (e.g. greeting "hi", unrelated message).
     """
     escalation_trigger = triage_state.get("escalation_trigger", "")
+    clarifying_q = triage_state.get("clarifying_question", "")
+    original_symptom = triage_state.get("original_symptom", "your symptom")
+    retry_count = triage_state.get("triage_retry_count", 0)
     
     if not escalation_trigger:
         # Fallback if state is malformed
@@ -258,11 +280,15 @@ async def evaluate_hard_stop(
         }
         
     system_prompt = (
-        "You are a Triage Evaluation Agent.\n"
-        "The user is replying to a clarifying question about their symptom.\n"
-        f"The Escalation Trigger condition is: '{escalation_trigger}'\n"
-        "Evaluate the user's message. If their answer matches the escalation trigger, or is vague/alarming, return 'ESCALATE'.\n"
-        "If their answer clearly indicates they do not meet the escalation trigger (e.g., they are fine, symptoms are mild), return 'CLEAR'."
+        "You are a Clinical Triage Evaluation Agent.\n"
+        f"The patient previously reported the symptom: '{original_symptom}'\n"
+        f"The bot asked the clarifying triage question: '{clarifying_q}'\n"
+        f"The Escalation Trigger condition is: '{escalation_trigger}'\n\n"
+        "Evaluate the patient's incoming message and categorize it into exactly ONE of the following:\n"
+        "1. 'ESCALATE': The patient's answer matches the escalation trigger, indicates severe pain, emergency, or dangerous condition.\n"
+        "2. 'CLEAR': The patient meaningfully answered the clarifying question (e.g., gave temperature, duration, or explained how they feel) and the condition is mild/safe.\n"
+        "3. 'REASK': The patient did NOT answer the clarifying question (e.g., sent a greeting like 'hi'/'hello', said 'ok'/'yes', changed topic, or sent random words without providing the requested information).\n\n"
+        "Return ONLY one word: ESCALATE, CLEAR, or REASK."
     )
     
     try:
@@ -278,14 +304,43 @@ async def evaluate_hard_stop(
         
         result = completion.choices[0].message.content.strip().upper()
         
-        # Clear the triage state
+        # 1. User did not answer the question -> Prompt 1 time to capture variable, otherwise escalate
+        if "REASK" in result:
+            if retry_count < 1:
+                new_retry = retry_count + 1
+                await _update_chat_state(user_id, {"triage_retry_count": new_retry})
+                
+                # Polite re-ask focusing on the required variable (1 time only)
+                q_text = clarifying_q if clarifying_q else "Could you please share more details about how you are feeling?"
+                reask_reply = (
+                    f"Hello! To make sure you receive the right medical guidance for your symptoms, "
+                    f"could you please answer: {q_text} 💜"
+                )
+                return {
+                    "reply": reask_reply,
+                    "mode": "post_care_triage_reask",
+                    "intent": "symptom_triage_reask",
+                    "route": "post-care"
+                }
+            else:
+                # User did not answer after 1 clarification: say sorry and escalate
+                await _update_chat_state(user_id, {"waiting_for_triage_reply": False, "escalation_trigger": None})
+                return {
+                    "reply": "I'm sorry, since I wasn't able to get the necessary details about your symptoms, I want to make sure you stay safe. I'm connecting you with one of our care coordinators right away to assist you directly. 🌸",
+                    "mode": "escalation",
+                    "intent": "unresponsive_triage_escalation",
+                    "route": "post-care"
+                }
+
+        # Clear the triage state for ESCALATE and CLEAR
         await _update_chat_state(user_id, {"waiting_for_triage_reply": False, "escalation_trigger": None})
         
         if "ESCALATE" in result:
             return {
                 "reply": "Thank you for sharing that. Just to be extra safe, I'm going to have one of our care coordinators review this for you. They will reach out to you shortly to check in and help. 🌸",
                 "mode": "escalation",
-                "intent": "triage_escalation"
+                "intent": "triage_escalation",
+                "route": "post-care"
             }
         else:
             provisional = triage_state.get("provisional_answer", "")
@@ -294,7 +349,8 @@ async def evaluate_hard_stop(
             return {
                 "reply": safe_reply,
                 "mode": "post_care_triage_complete",
-                "intent": "triage_complete"
+                "intent": "triage_complete",
+                "route": "post-care"
             }
             
     except Exception as e:
@@ -304,5 +360,6 @@ async def evaluate_hard_stop(
         return {
             "reply": "I'm having a little trouble processing that, so I'm connecting you with a care coordinator who can help you better right now.",
             "mode": "escalation",
-            "intent": "error_escalation"
+            "intent": "error_escalation",
+            "route": "post-care"
         }

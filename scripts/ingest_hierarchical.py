@@ -97,7 +97,7 @@ def ingest_to_supabase(sections: List[Dict[str, Any]]):
         try:
             # Using supabase_insert from supabase_client.py
             # Note: supabase_insert returns the inserted data (list of dicts)
-            response_data = supabase_insert("sakhi_sections", parent_data)
+            response_data = supabase_insert("opdesk_sakhi_sections", parent_data)
             
             if not response_data:
                 print(f"Error inserting section: {section['header_path']}")
@@ -127,7 +127,7 @@ def ingest_to_supabase(sections: List[Dict[str, Any]]):
                 }
                 
                 # Insert child
-                supabase_insert("sakhi_section_chunks", child_data)
+                supabase_insert("opdesk_sakhi_section_chunks", child_data)
                 
             print(f"[{idx+1}/{len(sections)}] Processed: {section['header_path']}")
             

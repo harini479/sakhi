@@ -9,7 +9,7 @@ from supabase_client import async_supabase_select
 
 async def main():
     try:
-        users = await async_supabase_select("sakhi_users", select="*")
+        users = await async_supabase_select("opdesk_sakhi_users", select="*")
         print(f"Total users in DB: {len(users)}")
         print("\nLast 15 users in DB:")
         for idx, u in enumerate(users[-15:]):

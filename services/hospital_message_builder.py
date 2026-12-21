@@ -76,38 +76,28 @@ def build_hospital_detail_card(hospital: Optional[Dict[str, Any]]) -> Dict[str, 
         parts.append("🟢 Open Now" if hospital["isOpen"] else "🔴 Closed")
         
     phone = hospital.get("phoneNumber")
-    clean_phone = ""
     if phone and phone != "Not available":
-        parts.append(f"📞 {phone}")
-        # Clean phone for wa.me link (remove +, spaces, etc.)
+        parts.append(f"📞 Contact: {phone}")
+        # Clean phone for direct WhatsApp link
         clean_phone = ''.join(filter(str.isdigit, phone))
+        if clean_phone:
+            # If standard 10 digit Indian number without country code, prefix with 91
+            if len(clean_phone) == 10:
+                clean_phone = f"91{clean_phone}"
+            wa_link = f"https://wa.me/{clean_phone}?text=Hello%2C%20I%20would%20like%20to%20inquire%20about%20hospital%20services."
+            parts.append(f"💬 *WhatsApp Automation:* {wa_link}")
         
     url = hospital.get("url")
     if url:
         parts.append("")
-        parts.append("🗺️ *View on Maps:*")
-        parts.append(url)
+        parts.append(f"🗺️ *View on Maps:* {url}")
         
     body_text = "\n".join(parts)
     
     return {
-        "type": "interactive",
-        "interactive": {
-            "type": "button",
-            "body": {
-                "text": body_text
-            },
-            "action": {
-                "buttons": [
-                    {
-                        "type": "reply",
-                        "reply": {
-                            "id": f"book_appt_{hospital.get('placeId', 'unknown')}",
-                            "title": "Book Appointment"
-                        }
-                    }
-                ]
-            }
+        "type": "text",
+        "text": {
+            "body": body_text
         }
     }
 

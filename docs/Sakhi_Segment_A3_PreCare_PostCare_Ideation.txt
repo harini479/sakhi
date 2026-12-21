@@ -1,0 +1,85 @@
+TEAM SAKHI  /  STARTUP BUILDATHON INDIA 2026
+
+How Our Problem Discovery Led to Pre-Care and Post-Care
+
+SEGMENT A.3  |  PRODUCT EVOLUTION & IDEATION RATIONALE
+
+The design insight
+
+Sakhi began with conversations in a women-led organization about reproductive health uncertainty, including PCOD/PCOS. Subsequent problem research highlighted gaps in healthcare understanding, barriers to seeking care, and the importance of communication during treatment. The crucial question was not simply how to answer more health questions, but whether different situations should trigger fundamentally different kinds of support.
+
+Core insight: A general fertility question and a potentially serious symptom during active treatment cannot be handled as interchangeable chatbot requests.
+
+Two situations that exposed the difference
+
+SITUATION 1  |  SEEKING UNDERSTANDING
+
+SITUATION 2  |  RECEIVING TREATMENT
+
+“Can you explain IVF in simple Telugu?”A person may need accessible, evidence-grounded education, without being a patient of any particular clinic.
+
+“I recently had egg retrieval and now have severe abdominal pain.”A verified patient may need prompt medical guidance and a clinician-directed escalation route, not a generic explanation.
+
+The reasoning chain
+
+Observation  —  People experience uncertainty around reproductive healthcare.
+
+Research  —  Knowledge, language, communication and help-seeking barriers can all contribute.
+
+Key question  —  Does every healthcare concern demand the same response?
+
+Design conclusion  —  Separate general, approved educational support from authorized patient-context safety navigation.
+
+Product outcome  —  Pre-Care and Post-Care, with safety safeguards across both.
+
+How the pathways differ
+
+Dimension
+
+Pre-Care
+
+Post-Care
+
+Primary user
+
+General information seeker
+
+Authenticated, authorized clinic patient
+
+Main task
+
+Understand trustworthy information
+
+Navigate concerns during ongoing care
+
+Knowledge
+
+Clinician-approved education/RAG
+
+Authorized patient context and clinician-defined rules
+
+Model role
+
+Multilingual interpretation and grounded explanation
+
+Structured understanding within strict safety routing
+
+Human boundary
+
+Refer when care is appropriate
+
+Defined clinical escalation and acknowledgment
+
+Why this is not one unrestricted medical chatbot
+
+Pre-Care does not diagnose or prescribe; it explains approved general information, acknowledges uncertainty, and recognizes urgent concerns even for non-patients. Post-Care must verify identity and access, use clinician-reviewed policies, avoid false reassurance, and provide appropriate prompt care guidance or human handoff. Neither pathway independently clears concerning symptoms.
+
+Mentor-ready narrative
+
+“We first saw a problem of difficult-to-understand healthcare information. But as we examined the journey, we noticed that someone asking what IVF means and someone reporting severe pain during IVF treatment need completely different responses. The first needs reliable education; the second may need clinical attention. We therefore designed Sakhi around two responsibilities: Pre-Care for grounded multilingual understanding, and Post-Care for authorized, safety-first care navigation. Our ambition is not an AI that answers everything; it is a companion that respects when human care is essential.”
+
+What still needs validation
+
+The above is a design rationale, not proof of improved patient outcomes. Validate user needs, clinician-approved safety policies, secure patient access, multilingual comprehension, and escalation reliability. Do not claim clinical validation or reduced hospital workloads without measured evidence.
+
+Related research: Sakhi Problem Discovery & Research (Segment A.2); WHO Health Literacy: https://www.who.int/news-room/fact-sheets/detail/health-literacy ; RCOG OHSS patient guidance: https://www.rcog.org.uk/for-the-public/browse-our-patient-information/ovarian-hyperstimulation-syndrome/

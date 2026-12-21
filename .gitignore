@@ -50,3 +50,4 @@ test_verify_lang.py
 # Local setups & tests
 loadtest/
 sql/
+serviceAccountKey.json

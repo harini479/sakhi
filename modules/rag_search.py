@@ -71,7 +71,7 @@ def add_kb_entry(title: str, content: str):
         "content": content,
         "embedding": emb,
     }
-    return supabase_insert("sakhi_bot_knowledge", payload)
+    return supabase_insert("opdesk_sakhi_bot_knowledge", payload)
 
 
 def format_context(results: List[dict]) -> str:

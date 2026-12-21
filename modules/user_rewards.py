@@ -86,7 +86,7 @@ async def award_points(user_id: str, reward_type: RewardType) -> None:
         
         # Fetch current rewards
         rows = await async_supabase_select(
-            "sakhi_users",
+            "opdesk_sakhi_users",
             select="rewards",
             filters=f"user_id=eq.{user_id}"
         )
@@ -99,7 +99,7 @@ async def award_points(user_id: str, reward_type: RewardType) -> None:
         
         # Update the rewards
         match = f"user_id=eq.{user_id}"
-        await async_supabase_update("sakhi_users", match, {"rewards": new_total})
+        await async_supabase_update("opdesk_sakhi_users", match, {"rewards": new_total})
         
         logger.info(f"[REWARDS] Awarded {points} points ({reward_type.name}) to user {user_id}. New total: {new_total}")
         
@@ -108,23 +108,43 @@ async def award_points(user_id: str, reward_type: RewardType) -> None:
         logger.error(f"[WARNING] Failed to award points: {e}")
 
 
-async def store_new_question(user_id: str, question: str, similarity: float) -> None:
+async def store_new_question(
+    user_id: str,
+    question: str,
+    similarity: float,
+    journey_stage: Optional[str] = None,
+    detected_topic: Optional[str] = None,
+    gap_reason: str = "low_similarity_lt_0_4",
+) -> None:
     """
-    Store novel questions for future KB expansion.
-    
-    Args:
-        user_id: The user's unique identifier
-        question: The question text
-        similarity: The similarity score that triggered NEW_QUESTION
+    Store novel or low-confidence questions for Component 10 continuous KB expansion.
     """
     try:
         payload = {
             "user_id": user_id,
             "question": question,
-            "similarity_score": similarity
+            "similarity_score": similarity,
+            "gap_reason": gap_reason,
+            "status": "open",
         }
-        await async_supabase_insert("sakhi_new_questions", payload)
-        logger.info(f"[REWARDS] Stored new question for KB expansion: '{question[:50]}...' (similarity: {similarity:.2f})")
+        if journey_stage:
+            payload["journey_stage"] = journey_stage
+        if detected_topic:
+            payload["detected_topic"] = detected_topic
+
+        try:
+            await async_supabase_insert("opdesk_sakhi_new_questions", payload)
+        except Exception:
+            # Backward-compatible fallback if acquisition_08_feedback_loop.sql has not been applied yet
+            await async_supabase_insert(
+                "opdesk_sakhi_new_questions",
+                {
+                    "user_id": user_id,
+                    "question": question,
+                    "similarity_score": similarity,
+                },
+            )
+        logger.info(f"[REWARDS] Stored knowledge gap ({gap_reason}): '{question[:50]}...' (similarity: {similarity:.2f})")
         
     except Exception as e:
         # Log but don't fail the main request
@@ -143,7 +163,7 @@ async def get_user_rewards(user_id: str) -> int:
     """
     try:
         rows = await async_supabase_select(
-            "sakhi_users",
+            "opdesk_sakhi_users",
             select="rewards",
             filters=f"user_id=eq.{user_id}"
         )
