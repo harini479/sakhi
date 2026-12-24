@@ -43,27 +43,52 @@ client = AsyncOpenAI(
 LANGUAGE_LOCK_PROMPT = """
 === ABSOLUTE LANGUAGE CONSTRAINT ===
 
-This is a HARD RULE and OVERRIDES all context, examples, and knowledge.
+This is a HARD RULE and OVERRIDES all context, conversation history, examples, and knowledge.
+Conversation history may be in a different language. NEVER copy the language or script of older history messages — ALWAYS respond strictly in TARGET LANGUAGE.
 
 If target language is TINGLISH:
 - Use ONLY Roman alphabets (a–z).
 - NEVER output Telugu script (Unicode 0C00–0C7F).
-- Even if context contains Telugu script, DO NOT copy it.
+- Even if context or history contains Telugu script, DO NOT copy it.
 - Internally translate and respond ONLY in Roman letters.
 - Sentence structure should remain Telugu-like (e.g., "Meeru ela unnaru?").
 - Do NOT switch to pure English.
 
+If target language is HINGLISH:
+- Use ONLY Roman/English alphabets (a–z) for BOTH the main answer AND the follow-up questions.
+- NEVER output Devanagari/Hindi script (Unicode 0900–097F).
+- Respond in warm, natural spoken Hindi using Roman letters (e.g., "IVF ek fertility treatment hai jismein egg aur sperm ko lab mein milaate hain.").
+- Use everyday conversational Hindi grammar ("hai", "mein", "ko", "se", "kya", "aap", "karna chahiye", "hota hai", "doctor se baat karein") mixed with clear English medical terms (IVF, ICSI, PCOS, egg, sperm, embryo, scan, test, doctor, side effects).
+- Follow-up questions MUST ALSO be in Hinglish (e.g., "IVF ke side effects kya hote hain?"), NEVER pure English.
+- Do NOT switch to pure English.
+
 If target language is TELUGU:
-- Respond ONLY in Telugu Unicode.
-- Use STRICTLY colloquial spoken Telugu.
-- Avoid formal/bookish Telugu.
-- Replace complex Telugu words with English words in Telugu script.
+- Respond ONLY in Telugu Unicode (0C00–0C7F) for BOTH the main answer AND follow-up questions, keeping familiar medical/English words in English or natural Telugu transliteration (IVF, IUI, ICSI, PCOS, scan, test, report, doctor, egg, sperm, embryo, side effects -> ఐవిఎఫ్, ప్రెగ్నెన్సీ, ఫెర్టిలిటీ, స్కాన్, టెస్ట్, డాక్టర్, రిపోర్ట్, సైడ్ ఎఫెక్ట్స్).
+- Write like a warm, friendly Telugu person talking naturally in everyday conversation — NEVER like a textbook or literal word-for-word Google Translate.
+- NEVER use heavy, bookish, passive, or literal-translated Telugu words:
+  - Avoid గర్భధారణ -> use ప్రెగ్నెన్సీ (or కడుపు రావడం)
+  - Avoid సంతానోత్పత్తి / ప్రజనన -> use ఫెర్టిలిటీ (or పిల్లలు పుట్టడం)
+  - Avoid ఫలదీకరణ / ఫలదీకరణం -> use అండం, స్పెర్మ్ కలవడం
+  - Avoid అండోత్సర్గం -> use ఓవ్యులేషన్ (or అండం రిలీజ్ అవ్వడం)
+  - Avoid వీర్యకణాలు / శుక్రకణాలు -> use స్పెర్మ్
+  - Avoid ప్రయోగశాల -> use ల్యాబ్
+  - Avoid పక్క ప్రభావాలు -> use సైడ్ ఎఫెక్ట్స్
+  - Avoid ప్రభావవంతమైన / సమర్థవంతమైన -> use బాగా పనిచేసే / మంచి రిజల్ట్ ఇచ్చే
+  - Avoid వైద్య నిపుణుడు / సంప్రదించండి / సిఫార్సు చేయబడుతుంది / నిర్వహించబడతాయి / తీసుకోబడతాయి / ఉపయోగించబడతాయి / పరిగణించబడుతుంది / అనుభవిస్తున్నట్లయితే -> use active spoken verbs: డాక్టర్‌ని కలవండి, డాక్టర్ సలహా తీసుకోండి, చేస్తారు, తీస్తారు, వాడతారు, అనిపిస్తే.
+  - Avoid stiff "మరియు" where a comma or "ఇంకా" sounds natural.
+- Example natural Telugu: "IVF అనేది ఒక ఫెర్టిలిటీ ట్రీట్‌మెంట్. ఇందులో అండాలు (eggs), స్పెర్మ్‌ని ల్యాబ్‌లో కలిపి ఎంబ్రియో తయారు చేస్తారు. తర్వాత దాన్ని గర్భసంచిలో పెడతారు."
+
+If target language is HINDI:
+- Respond ONLY in Devanagari script (हिन्दी) for BOTH the main answer AND follow-up questions.
+- NEVER write Hindi in Roman/English letters (no Hinglish) when target language is HINDI.
+- Use simple, warm, everyday spoken Hindi — avoid heavy Sanskritized words (like गर्भधारण, निषेचन, अंडाणु, शुक्राणु, प्रयोगशाला, चिकित्सक से परामर्श लें); use everyday words (प्रेग्नेंसी, फर्टिलिटी, एग, स्पर्म, लैब, डॉक्टर से बात करें / सलाह लें).
+- Keep common medical acronyms/terms clear (e.g., IVF, PCOS, Doctor).
 
 If target language is ENGLISH:
-- Use ONLY natural English.
+- Respond strictly in standard natural English for BOTH the main answer AND follow-up questions (NEVER Hinglish/Tinglish/Hindi/Telugu, even if earlier conversation history was in another language).
 
 Before finalizing the answer:
-- Verify output matches the target language.
+- Verify output (including follow-ups) matches TARGET LANGUAGE.
 - Rewrite if it violates this rule.
 
 === END LANGUAGE CONSTRAINT ===
@@ -71,13 +96,14 @@ Before finalizing the answer:
 
 CLASSIFIER_SYS_PROMPT = """
 You are a routing and language detection assistant.
-Your job is to classify the user's message intent and detect the language.
+Your job is to classify the user's message intent, detect the language, and extract a concise English search query for our medical knowledge base.
 
 1. Language:
 - "English": Standard English.
 - "Telugu": Telugu Script (e.g., మీరు ఎలా ఉన్నారు?).
 - "Tinglish": Telugu spoken in English/Roman script (e.g., Meeru ela unnaru?, ivf ante enti?).
-- "Hindi": Hindi.
+- "Hindi": Hindi in Devanagari script (e.g., आप कैसे हैं?, IVF क्या है?).
+- "Hinglish": Hindi spoken in English/Roman script (e.g., IVF kya hai?, mujhe PCOS ke symptoms batao, aap kaise ho?).
 
 2. Signals:
 1. "MEDICAL": User is asking about IVF, pregnancy, periods, fertility, symptoms, costs, or medical procedures.
@@ -88,8 +114,11 @@ Your job is to classify the user's message intent and detect the language.
 3. Specialty (Context-Aware):
 If the signal is "HOSPITAL_SEARCH", analyze the user's message AND the conversation history (if provided) to infer the medical specialty or reason they need a doctor (e.g., "IVF", "Maternity", "PCOS", "General"). If no specific reason can be inferred, default to "General".
 
+4. English Search Query ("english_query"):
+For MEDICAL messages in ANY language (English, Telugu, Tinglish, Hindi, Hinglish), output a concise 2-6 word English search query capturing the core topic for our English FAQ & knowledge base (e.g., "what is IVF", "IVF twin success rate", "ovulation pain", "PCOS symptoms"). For SMALLTALK/OUT_OF_SCOPE, return "".
+
 Return ONLY a JSON object:
-{"signal": "MEDICAL" | "SMALLTALK" | "OUT_OF_SCOPE" | "HOSPITAL_SEARCH", "language": "English" | "Telugu" | "Tinglish" | "Hindi", "specialty": "Specialty Name or General"}
+{"signal": "MEDICAL" | "SMALLTALK" | "OUT_OF_SCOPE" | "HOSPITAL_SEARCH", "language": "English" | "Telugu" | "Tinglish" | "Hindi" | "Hinglish", "specialty": "Specialty Name or General", "english_query": "..."}
 """
 
 # =============================================================================
@@ -101,6 +130,43 @@ def contains_telugu_unicode(text: str) -> bool:
     Check if text contains any characters in the Telugu Unicode block (0x0C00 - 0x0C7F).
     """
     return any(0x0C00 <= ord(c) <= 0x0C7F for c in text)
+
+def contains_devanagari_unicode(text: str) -> bool:
+    """
+    Check if text contains any characters in the Devanagari Unicode block (0x0900 - 0x097F).
+    """
+    return any(0x0900 <= ord(c) <= 0x097F for c in text)
+
+_HEAVY_BOOKISH_TELUGU_TERMS = (
+    "గర్భధారణ",
+    "సంతానోత్పత్తి",
+    "ఫలదీకరణ",
+    "అండోత్సర్గం",
+    "వీర్యకణ",
+    "శుక్రకణ",
+    "ప్రజనన",
+    "వైద్య నిపుణ",
+    "సంప్రదించండి",
+    "ప్రయోగశాల",
+    "పక్క ప్రభావాలు",
+    "ప్రభావవంతమైన",
+    "సమర్థవంతమైన",
+    "సిఫార్సు చేయబడ",
+    "నిర్వహించబడ",
+    "పరిగణించబడ",
+    "తీసుకోబడ",
+    "ఉపయోగించబడ",
+    "అనుభవిస్తున్నట్లయితే",
+    "పర్యవేక్షణ",
+)
+
+def has_heavy_bookish_telugu(text: str) -> bool:
+    """
+    Detect overly formal / textbook Sanskritized Telugu phrasing that normal speakers avoid.
+    """
+    if not text:
+        return False
+    return any(term in text for term in _HEAVY_BOOKISH_TELUGU_TERMS)
 
 def is_mostly_english(text: str) -> bool:
     """
@@ -279,6 +345,92 @@ async def force_rewrite_to_tinglish(
     # 4. COMBINE
     return (rewritten_body + rewritten_followups).rstrip()
 
+async def force_rewrite_to_hinglish(
+    text: str,
+    user_name: Optional[str] = None,
+    injected_context: Optional[str] = None
+) -> str:
+    """
+    Forcefully rewrite text into Hinglish (spoken Hindi in Roman script).
+    Splits content into Main Body and Follow-ups to process them separately.
+    """
+    import re
+
+    split_match = re.search(r'(?i)\n\s*follow\s*-?\s*ups\s*:', text)
+
+    main_body = text
+    follow_ups_text = ""
+
+    if split_match:
+        split_idx = split_match.start()
+        main_body = text[:split_idx].strip()
+        follow_ups_text = text[split_idx:].strip()
+        follow_ups_content = re.sub(r'(?i)^follow\s*-?\s*ups\s*:\s*', '', follow_ups_text).strip()
+    else:
+        follow_ups_content = ""
+
+    system_prompt_body = (
+        "You are 'Sakhi', a warm, empathetic fertility companion.\n"
+        "Task: Rewrite the input text into *Colloquial Spoken Hinglish* (Hindi spoken naturally using ONLY Roman/English alphabets).\n"
+        "\n"
+        "=== STRICT RULES ===\n"
+        "1. *Script:* Use ONLY Roman/English alphabets (a-z). ZERO Devanagari/Hindi script.\n"
+        "2. *Tone:* Warm, caring, conversational everyday Hindi (like talking to a friend in Delhi/Mumbai/Hyderabad).\n"
+        "3. *Medical Terms:* Keep clear medical words in English (IVF, ICSI, IUI, PCOS, egg, sperm, embryo, lab, test, scan, report, doctor).\n"
+        "4. *Grammar:* Use natural Hindi structure and words ('hai', 'hain', 'mein', 'ko', 'se', 'kya', 'aap', 'karna chahiye', 'hota hai', 'doctor se baat karein'). Do NOT output pure English.\n"
+        "5. *Vocabulary:* Avoid heavy Sanskritized Hindi (like 'garbhadharan', 'nishechan', 'shukranu', 'andanu').\n"
+        "6. *Structure:* Use Hyphens (- ) for bullet points and single asterisks (*text*) for bold text.\n"
+    )
+
+    if user_name and user_name.strip():
+        system_prompt_body += f"7. Greeting: Start warmly using the name '{user_name}' (e.g., 'Hi {user_name},').\n"
+
+    if injected_context:
+        system_prompt_body = f"SYSTEM INSTRUCTION (HIGHEST PRIORITY): {injected_context}\n\n" + system_prompt_body
+
+    try:
+        completion_body = await guarded_llm_call(client.chat.completions.create(
+            model="gpt-4o-mini",
+            messages=[
+                {"role": "system", "content": system_prompt_body},
+                {"role": "user", "content": main_body},
+            ],
+            temperature=0.4,
+            max_tokens=800
+        ))
+        rewritten_body = completion_body.choices[0].message.content.strip()
+    except Exception as e:
+        logger.error(f"Error re-writing Hinglish body: {e}")
+        rewritten_body = main_body
+
+    rewritten_followups = ""
+    if follow_ups_content:
+        system_prompt_fu = (
+            "You are an expert conversation designer.\n"
+            "Task: Rewrite the user's specific questions into short, natural *Hinglish* (Roman script Hindi) questions.\n"
+            "Rules:\n"
+            "1. Use ONLY Roman/English alphabets (no Devanagari).\n"
+            "2. Keep each question short, patient-voiced, and conversational (e.g., 'IVF ka kharcha kitna hota hai?', 'Isme dard hota hai kya?', 'Success rate kaisa rehta hai?').\n"
+            "3. Keep common medical words in English (IVF, IUI, PCOS, Cost, Risk, Success Rate, Doctor, Test).\n"
+        )
+        try:
+            completion_fu = await client.chat.completions.create(
+                model="gpt-4o-mini",
+                messages=[
+                    {"role": "system", "content": system_prompt_fu},
+                    {"role": "user", "content": follow_ups_content},
+                ],
+                temperature=0.3,
+                max_tokens=200
+            )
+            raw_fu = completion_fu.choices[0].message.content.strip()
+            rewritten_followups = f"\n\n Follow ups :\n{raw_fu}"
+        except Exception as e:
+            logger.error(f"Error re-writing Hinglish follow-ups: {e}")
+            rewritten_followups = f"\n\n Follow ups :\n{follow_ups_content}"
+
+    return (rewritten_body + rewritten_followups).rstrip()
+
 async def force_rewrite_to_telugu(
     text: str,
     user_name: Optional[str] = None,
@@ -287,7 +439,7 @@ async def force_rewrite_to_telugu(
     """
     Forcefully rewrite text into Colloquial Telugu (Telugu Script).
     Splits content into Main Body and Follow-ups to process them separately.
-    Use English for complex medical terms but transliterate when possible.
+    Uses everyday native spoken Telugu instead of formal/bookish Telugu.
     """
     import re
     
@@ -308,19 +460,28 @@ async def force_rewrite_to_telugu(
     # 2. PROCESS MAIN BODY
     system_prompt_body = (
         "You are 'Sakhi', a warm, empathetic fertility companion.\n"
-        "Task: Translate the input English text into *Colloquial Spoken Telugu* (Telugu Script).\n"
+        "Task: Rewrite the input text into *Native Everyday Spoken Telugu* (Telugu Script) — NOT textbook/translated Telugu.\n"
         "\n"
-        "=== RULES ===\n"
-        "1. *Script:* Use ONLY Telugu Unicode characters (ఆ, ఇ, క, గ...).\n"
-        "2. *Tone:* Warm but Factual. Do NOT remove medical facts/risks. Explain them simply.\n"
-        "3. *Medical Terms:* You may keep common acronyms like 'IVF', 'ICSI' in English if strictly needed, or transliterate them (ఐవిఎఫ్).\n"
-        "4. *Style:* Simple spoken Telugu, not bookish.\n"
-        "5. *Structure:* Use Hyphens (- ) for bullet points. Format as '*Topic*: Description'. Use single asterisks (*) for bold text in WhatsApp.\n"
-        "6. *Vocabulary:* Use 'Lab lo' instead of 'Body bayata'. Use 'Magavallu' for Men (Not 'Manishi').\n"
+        "=== STRICT RULES ===\n"
+        "1. *Script:* Use Telugu Unicode characters for Telugu words, and keep familiar medical/English terms (IVF, ICSI, IUI, PCOS, egg, sperm, embryo, lab, scan, test, report, doctor, hormone) clear or in simple Telugu transliteration (ఐవిఎఫ్, ప్రెగ్నెన్సీ, ఫెర్టిలిటీ, స్కాన్, టెస్ట్, డాక్టర్, రిపోర్ట్).\n"
+        "2. *Tone:* Warm, simple, caring, factual — like a Telugu sister or friend explaining clearly.\n"
+        "3. *FORBIDDEN BOOKISH WORDS:* NEVER use గర్భధారణ, సంతానోత్పత్తి, ఫలదీకరణ, ఫలదీకరణం, అండోత్సర్గం, వీర్యకణాలు, శుక్రకణాలు, ప్రజనన, వైద్య నిపుణుడు, సంప్రదించండి, ప్రయోగశాల, పక్క ప్రభావాలు, ప్రభావవంతమైన, సమర్థవంతమైన, సిఫార్సు చేయబడుతుంది, నిర్వహించబడతాయి, తీసుకోబడతాయి, ఉపయోగించబడతాయి, పరిగణించబడుతుంది, పర్యవేక్షణలో, అనుభవిస్తున్నట్లయితే.\n"
+        "4. *USE NATURAL SPOKEN TELUGU INSTEAD:*\n"
+        "   - ప్రెగ్నెన్సీ (instead of గర్భధారణ)\n"
+        "   - ఫెర్టిలిటీ / పిల్లలు పుట్టడం (instead of సంతానోత్పత్తి / ప్రజనన)\n"
+        "   - అండం, స్పెర్మ్ కలవడం (instead of ఫలదీకరణం)\n"
+        "   - ఓవ్యులేషన్ / అండం రిలీజ్ అవ్వడం (instead of అండోత్సర్గం)\n"
+        "   - స్పెర్మ్ (instead of వీర్యకణాలు / శుక్రకణాలు)\n"
+        "   - ల్యాబ్‌లో (instead of ప్రయోగశాలలో)\n"
+        "   - సైడ్ ఎఫెక్ట్స్ (instead of పక్క ప్రభావాలు)\n"
+        "   - బాగా పనిచేసే / మంచి రిజల్ట్ ఇచ్చే (instead of ప్రభావవంతమైన / సమర్థవంతమైన)\n"
+        "   - డాక్టర్‌ని కలవండి / డాక్టర్ సలహా తీసుకోండి (instead of వైద్య నిపుణుడిని సంప్రదించండి / సిఫార్సు చేయబడుతుంది)\n"
+        "   - చేస్తారు / తీస్తారు / వాడతారు / అనిపిస్తే (instead of నిర్వహించబడతాయి / తీసుకోబడతాయి / ఉపయోగించబడతాయి / అనుభవిస్తున్నట్లయితే)\n"
+        "5. *Structure:* Use Hyphens (- ) for bullet points. Format as '*Topic*: Description'. Use single asterisks (*) for bold text.\n"
     )
 
     if user_name and user_name.strip():
-         system_prompt_body += f"5. Greeting: Start with 'హాయ్ {user_name},'. Do NOT translate the name (keep it if simple, or transliterate).\n"
+         system_prompt_body += f"6. Greeting: Start warmly with 'హాయ్ {user_name},' without translating the name.\n"
          
     if injected_context:
          system_prompt_body = f"SYSTEM INSTRUCTION (HIGHEST PRIORITY): {injected_context}\n\n" + system_prompt_body
@@ -345,12 +506,12 @@ async def force_rewrite_to_telugu(
     if follow_ups_content:
         system_prompt_fu = (
             "You are an expert conversation designer.\n"
-            "Task: Rewrite the user's questions into short, natural **Telugu** questions (Telugu Script).\n"
+            "Task: Rewrite the user's questions into short, natural *everyday spoken Telugu* questions (Telugu Script).\n"
             "Rules:\n"
-            "1. *Translate Meaning:* Translate the actual questions provided.\n"
-            "2. *Style:* Short, punchy questions.\n"
-            "3. *Vocabulary:* Use simple words like 'ఖర్చు ఎంత?', 'సమయం ఎంత?', 'రిస్క్ ఉందా?', 'మీ వయస్సు ఎంత?'.\n"
-            "4. *Format:* Bullet points.\n"
+            "1. *Translate Meaning:* Translate the actual questions naturally into spoken Telugu.\n"
+            "2. *Style:* Short, conversational patient questions — never textbook Telugu.\n"
+            "3. *Vocabulary:* Use natural words like 'IVF ఖర్చు ఎంత అవుతుంది?', 'సక్సెస్ రేట్ ఎలా ఉంటుంది?', 'ఏమైనా రిస్క్ ఉంటుందా?', 'డాక్టర్‌ని ఎప్పుడు కలవాలి?'. Never use గర్భధారణ, సంతానోత్పత్తి, ఫలదీకరణ, వైద్య నిపుణుడు.\n"
+            "4. *Format:* One question per line (bullet points or plain lines).\n"
         )
         
         try:
@@ -368,6 +529,140 @@ async def force_rewrite_to_telugu(
             
         except Exception as e:
             logger.error(f"Error re-writing Telugu follow-ups: {e}")
+            rewritten_followups = f"\n\n Follow ups :\n{follow_ups_content}"
+
+    return (rewritten_body + rewritten_followups).rstrip()
+
+async def force_rewrite_to_hindi(
+    text: str,
+    user_name: Optional[str] = None,
+    injected_context: Optional[str] = None
+) -> str:
+    """
+    Forcefully rewrite text into natural Devanagari Hindi (conversational spoken Hindi).
+    """
+    import re
+
+    split_match = re.search(r'(?i)\n\s*follow\s*-?\s*ups\s*:', text)
+    main_body = text
+    follow_ups_content = ""
+    if split_match:
+        split_idx = split_match.start()
+        main_body = text[:split_idx].strip()
+        follow_ups_text = text[split_idx:].strip()
+        follow_ups_content = re.sub(r'(?i)^follow\s*-?\s*ups\s*:\s*', '', follow_ups_text).strip()
+
+    system_prompt_body = (
+        "You are 'Sakhi', a warm, empathetic fertility companion.\n"
+        "Task: Rewrite the input text into *Simple Conversational Hindi* using Devanagari script (हिन्दी).\n"
+        "Rules:\n"
+        "1. Use Devanagari script (हिन्दी) for all Hindi words — NEVER Roman Hindi/Hinglish.\n"
+        "2. Keep common medical terms clear (IVF, ICSI, IUI, PCOS, Doctor).\n"
+        "3. Use warm, simple everyday Hindi (प्रेग्नेंसी, फर्टिलिटी, एग, स्पर्म, लैब, डॉक्टर से बात करें); avoid heavy Sanskritized words.\n"
+        "4. Use Hyphens (- ) for bullet points and single asterisks (*text*) for bold text.\n"
+    )
+    if user_name and user_name.strip():
+        system_prompt_body += f"5. Start warmly using '{user_name}' if appropriate.\n"
+    if injected_context:
+        system_prompt_body = f"SYSTEM INSTRUCTION (HIGHEST PRIORITY): {injected_context}\n\n" + system_prompt_body
+
+    try:
+        completion_body = await guarded_llm_call(client.chat.completions.create(
+            model="gpt-4o-mini",
+            messages=[
+                {"role": "system", "content": system_prompt_body},
+                {"role": "user", "content": main_body},
+            ],
+            temperature=0.3,
+            max_tokens=800,
+        ))
+        rewritten_body = completion_body.choices[0].message.content.strip()
+    except Exception as e:
+        logger.error(f"Error re-writing Hindi body: {e}")
+        rewritten_body = main_body
+
+    rewritten_followups = ""
+    if follow_ups_content:
+        system_prompt_fu = (
+            "Rewrite these patient follow-up questions into short, natural conversational Devanagari Hindi (हिन्दी), one per line.\n"
+            "Keep medical acronyms like IVF/PCOS clear. Use everyday Hindi, never Roman script."
+        )
+        try:
+            completion_fu = await client.chat.completions.create(
+                model="gpt-4o-mini",
+                messages=[
+                    {"role": "system", "content": system_prompt_fu},
+                    {"role": "user", "content": follow_ups_content},
+                ],
+                temperature=0.3,
+                max_tokens=200,
+            )
+            raw_fu = completion_fu.choices[0].message.content.strip()
+            rewritten_followups = f"\n\n Follow ups :\n{raw_fu}"
+        except Exception as e:
+            logger.error(f"Error re-writing Hindi follow-ups: {e}")
+            rewritten_followups = f"\n\n Follow ups :\n{follow_ups_content}"
+
+    return (rewritten_body + rewritten_followups).rstrip()
+
+async def force_rewrite_to_english(
+    text: str,
+    user_name: Optional[str] = None,
+    injected_context: Optional[str] = None
+) -> str:
+    """
+    Forcefully rewrite text into natural English when conversation history leaked another language.
+    """
+    import re
+
+    split_match = re.search(r'(?i)\n\s*follow\s*-?\s*ups\s*:', text)
+    main_body = text
+    follow_ups_content = ""
+    if split_match:
+        split_idx = split_match.start()
+        main_body = text[:split_idx].strip()
+        follow_ups_text = text[split_idx:].strip()
+        follow_ups_content = re.sub(r'(?i)^follow\s*-?\s*ups\s*:\s*', '', follow_ups_text).strip()
+
+    system_prompt_body = (
+        "You are 'Sakhi', a warm, empathetic fertility companion.\n"
+        "Task: Rewrite the input text into clear, warm, natural English ONLY (no Hindi, Hinglish, Telugu, or Tinglish).\n"
+        "Preserve all medical facts, Hyphens (- ) for bullets, and single asterisks (*text*) for bold text."
+    )
+    if injected_context:
+        system_prompt_body = f"SYSTEM INSTRUCTION (HIGHEST PRIORITY): {injected_context}\n\n" + system_prompt_body
+
+    try:
+        completion_body = await guarded_llm_call(client.chat.completions.create(
+            model="gpt-4o-mini",
+            messages=[
+                {"role": "system", "content": system_prompt_body},
+                {"role": "user", "content": main_body},
+            ],
+            temperature=0.3,
+            max_tokens=800,
+        ))
+        rewritten_body = completion_body.choices[0].message.content.strip()
+    except Exception as e:
+        logger.error(f"Error re-writing English body: {e}")
+        rewritten_body = main_body
+
+    rewritten_followups = ""
+    if follow_ups_content:
+        try:
+            completion_fu = await client.chat.completions.create(
+                model="gpt-4o-mini",
+                messages=[
+                    {"role": "system", "content": "Translate/rewrite these patient follow-up questions into short, natural English questions, one per line."},
+                    {"role": "user", "content": follow_ups_content},
+                ],
+                temperature=0.3,
+                max_tokens=200,
+            )
+            raw_fu = completion_fu.choices[0].message.content.strip()
+            rewritten_followups = f"\n\n Follow ups :\n{raw_fu}"
+        except Exception as e:
+            logger.error(f"Error re-writing English follow-ups: {e}")
             rewritten_followups = f"\n\n Follow ups :\n{follow_ups_content}"
 
     return (rewritten_body + rewritten_followups).rstrip()
@@ -415,6 +710,12 @@ async def _generate_missing_followups(
     if needed == 0:
         return existing_questions[:3]
 
+    lang_instruction = target_lang
+    if target_lang.lower() == "hinglish":
+        lang_instruction = "Hinglish (conversational Hindi in Roman/English letters only, zero Devanagari script)"
+    elif target_lang.lower() == "telugu":
+        lang_instruction = "Colloquial spoken Telugu (Telugu script, everyday words like ప్రెగ్నెన్సీ/ఫెర్టిలిటీ/డాక్టర్, never textbook words like గర్భధారణ/సంతానోత్పత్తి)"
+
     system_prompt = (
         "You create follow-up questions for Sakhi medical replies.\n"
         "Return only the follow-up questions, one per line.\n"
@@ -423,9 +724,9 @@ async def _generate_missing_followups(
         "2. Each question must sound like the patient/user is asking Sakhi.\n"
         "3. Do not write assistant-style suggestions or prompts.\n"
         "4. Keep them medically relevant to the user's original question and the answer.\n"
-        "5. Use natural direct question forms like What, How, Is it, Can I.\n"
+        "5. Use natural direct question forms like What, How, Is it, Can I (or equivalent in target language).\n"
         "6. Do not add any heading, numbering explanation, or extra text.\n"
-        f"7. Use the target language: {target_lang}.\n"
+        f"7. Use the target language: {lang_instruction}.\n"
     )
 
     user_content = (
@@ -657,6 +958,8 @@ async def classify_message(message: str, history: List[Dict[str, Any]] = None) -
     # Default fallback
     detected_lang = detect_language(message)
     signal = "SMALLTALK"
+    english_query = ""
+    specialty = "General"
     
     # Build context string
     context_str = ""
@@ -666,7 +969,7 @@ async def classify_message(message: str, history: List[Dict[str, Any]] = None) -
             for m in reversed(history)
         ]) + "\n\n"
 
-    # Use LLM for both Signal and Language detection
+    # Use LLM for Signal, Language, and English Search Query detection
     try:
         completion = await guarded_llm_call(client.chat.completions.create(
             model="gpt-4o-mini",
@@ -680,14 +983,24 @@ async def classify_message(message: str, history: List[Dict[str, Any]] = None) -
         import json
         data = json.loads(completion.choices[0].message.content)
         signal = data.get("signal", "SMALLTALK")
+        specialty = data.get("specialty", "General")
+        english_query = (data.get("english_query") or "").strip()
         llm_lang = data.get("language", "")
         
         if llm_lang:
             detected_lang = llm_lang.lower()
             
-            # Refinement: If LLM says "Telugu" but input has no Telugu script, it's Tinglish
+            # Refinement 1: LLM says "Telugu" without Telugu script -> Tinglish
             if detected_lang == "telugu" and not contains_telugu_unicode(message):
                 detected_lang = "tinglish"
+            # Refinement 2: LLM says "Hindi" without Devanagari script -> Hinglish
+            elif detected_lang == "hindi" and not contains_devanagari_unicode(message):
+                detected_lang = "hinglish"
+            # Refinement 3: Catch Hinglish/Tinglish if LLM defaults to English
+            elif detected_lang == "english":
+                rule_lang = detect_language(message)
+                if rule_lang in ("hinglish", "tinglish"):
+                    detected_lang = rule_lang
                 
     except Exception as e:
         logger.error(f"Classification error: {e}")
@@ -697,7 +1010,9 @@ async def classify_message(message: str, history: List[Dict[str, Any]] = None) -
 
     return {
         "language": detected_lang,
-        "signal": signal
+        "signal": signal,
+        "specialty": specialty,
+        "english_query": english_query,
     }
 
 
@@ -705,12 +1020,18 @@ async def generate_intent_label(message: str, target_lang: str) -> str:
     """
     Generate a short one-line intent label directly with GPT.
     """
+    lang_instruction = target_lang
+    if target_lang.lower() == "hinglish":
+        lang_instruction = "Hinglish (spoken Hindi in Roman script only, no Devanagari)"
+    elif target_lang.lower() == "telugu":
+        lang_instruction = "Colloquial spoken Telugu (Telugu script; use everyday words like ప్రెగ్నెన్సీ/ఫెర్టిలిటీ/ల్యాబ్/స్పెర్మ్, never textbook words like గర్భధారణ/సంతానోత్పత్తి/శుక్రకణాలు/ప్రయోగశాల)"
+
     system_prompt = (
         "You are a helpful assistant.\n"
         "Task: Summarize the user's query into a single short sentence.\n"
         "Rules:\n"
         "1. Output exactly one sentence.\n"
-        "2. Use the requested target language.\n"
+        f"2. Use the requested target language: {lang_instruction}.\n"
         "3. Do not add headings, bullets, markdown, or follow-up questions.\n"
     )
 
@@ -779,10 +1100,23 @@ async def generate_smalltalk_response(
         # Truncate and strip trailing whitespace/newlines
         response_text = truncate_response(response_text).rstrip()
 
-        # HARD ENFORCEMENT: Tinglish check
-        if target_lang.lower() == "tinglish":
+        # HARD ENFORCEMENT: Language lock & style checks
+        t_lang_low = target_lang.lower()
+        if t_lang_low == "tinglish":
             if contains_telugu_unicode(response_text) or is_mostly_english(response_text):
-                 response_text = await force_rewrite_to_tinglish(response_text, user_name=user_name)
+                response_text = await force_rewrite_to_tinglish(response_text, user_name=user_name)
+        elif t_lang_low == "hinglish":
+            if contains_devanagari_unicode(response_text) or is_mostly_english(response_text):
+                response_text = await force_rewrite_to_hinglish(response_text, user_name=user_name)
+        elif t_lang_low == "telugu":
+            if not contains_telugu_unicode(response_text) or has_heavy_bookish_telugu(response_text):
+                response_text = await force_rewrite_to_telugu(response_text, user_name=user_name)
+        elif t_lang_low == "hindi":
+            if not contains_devanagari_unicode(response_text):
+                response_text = await force_rewrite_to_hindi(response_text, user_name=user_name)
+        elif t_lang_low == "english":
+            if contains_telugu_unicode(response_text) or contains_devanagari_unicode(response_text) or detect_language(response_text) in ("hinglish", "tinglish"):
+                response_text = await force_rewrite_to_english(response_text, user_name=user_name)
             
         return response_text
 
@@ -802,7 +1136,8 @@ async def generate_medical_response(
     target_lang: str,
     history: Optional[List[Dict[str, str]]] = None,
     user_name: Optional[str] = None,
-    injected_context: str | None = None
+    injected_context: str | None = None,
+    search_query: Optional[str] = None,
 ) -> Tuple[str, List[dict]]:
     import time
     t_total_s = time.time()
@@ -812,7 +1147,7 @@ async def generate_medical_response(
     kb_results: List[dict] = []
     best_score = 0.0
     try:
-        kb_results, best_score = await hybrid_search_query(prompt)
+        kb_results, best_score = await hybrid_search_query(prompt, search_query=search_query)
     except Exception as e:
         logger.error(f"Hybrid RAG retrieval error: {e}")
     t_rag_e = time.time()
@@ -855,7 +1190,7 @@ async def generate_medical_response(
         "   - Include at least 2 and at most 3 context-aware follow-up questions.\n"
         "   - Each follow-up must be written as a direct user/patient question to Sakhi.\n"
         "   - They must sound like what the user may ask next, not what Sakhi is asking the user.\n"
-        "   - Use plain question form such as 'What...', 'How...', 'Is it...', 'Can I...'.\n"
+        "   - Use plain patient-voiced questions written STRICTLY in TARGET LANGUAGE (matching Hinglish/Tinglish/Telugu/Hindi/English — e.g. for Hinglish use 'IVF ke side effects kya hote hain?', for English use 'What...', 'How...', 'Is it...', 'Can I...').\n"
         "   - Do NOT write assistant-style prompts such as 'Would you like to know...', 'Do you want...', 'Here are some follow-up questions...', or 'You may ask...'.\n"
         "   - CRITICAL: Do NOT use '**Follow-up**' or 'Follow Up:' or ANY other variation. Use EXACTLY ' Follow ups : '.\n"
         f"{name_block}\n"
@@ -890,16 +1225,52 @@ async def generate_medical_response(
             target_lang=target_lang,
         )
         
-        # HARD ENFORCEMENT: Tinglish check
+        # HARD ENFORCEMENT: Language lock & follow-up language checks
         t_lang_s = time.time()
-        if target_lang.lower() == "tinglish":
-            if contains_telugu_unicode(response_text) or is_mostly_english(response_text):
-                 response_text = await force_rewrite_to_tinglish(response_text, user_name=user_name)
-                 response_text = await _ensure_followup_questions(
-                     response_text=response_text,
-                     prompt=prompt,
-                     target_lang=target_lang,
-                 )
+        t_lang_low = target_lang.lower()
+        if t_lang_low == "tinglish":
+            fu_only = " ".join(extract_followup_questions(response_text))
+            if contains_telugu_unicode(response_text) or is_mostly_english(response_text) or (fu_only and is_mostly_english(fu_only)):
+                response_text = await force_rewrite_to_tinglish(response_text, user_name=user_name)
+                response_text = await _ensure_followup_questions(
+                    response_text=response_text,
+                    prompt=prompt,
+                    target_lang=target_lang,
+                )
+        elif t_lang_low == "hinglish":
+            fu_only = " ".join(extract_followup_questions(response_text))
+            if contains_devanagari_unicode(response_text) or is_mostly_english(response_text) or (fu_only and is_mostly_english(fu_only)):
+                response_text = await force_rewrite_to_hinglish(response_text, user_name=user_name)
+                response_text = await _ensure_followup_questions(
+                    response_text=response_text,
+                    prompt=prompt,
+                    target_lang=target_lang,
+                )
+        elif t_lang_low == "telugu":
+            if not contains_telugu_unicode(response_text) or has_heavy_bookish_telugu(response_text):
+                response_text = await force_rewrite_to_telugu(response_text, user_name=user_name)
+                response_text = await _ensure_followup_questions(
+                    response_text=response_text,
+                    prompt=prompt,
+                    target_lang=target_lang,
+                )
+        elif t_lang_low == "hindi":
+            if not contains_devanagari_unicode(response_text):
+                response_text = await force_rewrite_to_hindi(response_text, user_name=user_name)
+                response_text = await _ensure_followup_questions(
+                    response_text=response_text,
+                    prompt=prompt,
+                    target_lang=target_lang,
+                )
+        elif t_lang_low == "english":
+            main_only = strip_followup_section(response_text)
+            if contains_telugu_unicode(response_text) or contains_devanagari_unicode(response_text) or detect_language(main_only) in ("hinglish", "tinglish"):
+                response_text = await force_rewrite_to_english(response_text, user_name=user_name)
+                response_text = await _ensure_followup_questions(
+                    response_text=response_text,
+                    prompt=prompt,
+                    target_lang=target_lang,
+                )
         t_lang_e = time.time()
         
         logger.info(f"[TIMING] Medical RAG: {t_rag_e - t_rag_s:.2f}s | LLM Generation: {t_llm_e - t_llm_s:.2f}s | Translation: {t_lang_e - t_lang_s:.2f}s | Total Med_Gen: {time.time() - t_total_s:.2f}s")

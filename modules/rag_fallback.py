@@ -145,6 +145,8 @@ def format_chunks_reply(
     if not chunks:
         if target_lang == "Telugu":
             return "క్షమించండి, ప్రస్తుతం AI సేవ అందుబాటులో లేదు మరియు సంబంధిత సమాచారం కనుగొనబడలేదు. దయచేసి కొద్దిసేపటి తర్వాత మళ్లీ ప్రయత్నించండి."
+        if target_lang == "Hindi":
+            return "क्षमा करें, अभी AI सेवा उपलब्ध नहीं है और इस प्रश्न से जुड़ी जानकारी नहीं मिल पाई। कृपया थोड़ी देर बाद फिर प्रयास करें।"
         return (
             "I couldn't reach the AI generator right now and didn't find a matching "
             "knowledge-base entry for that question. Please try again shortly or consult your doctor."

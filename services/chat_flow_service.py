@@ -10,14 +10,20 @@ from datetime import datetime
 from modules.conversation import save_user_message, save_sakhi_message, get_last_messages
 from modules.user_profile import get_user_profile, update_user_context, get_user_context
 from modules.guardrails import get_guardrails
+from modules.detect_lang import detect_language
 from modules.response_builder import (
     classify_message,
+    contains_devanagari_unicode,
     contains_telugu_unicode,
+    force_rewrite_to_english,
+    force_rewrite_to_hindi,
+    force_rewrite_to_hinglish,
     force_rewrite_to_telugu,
     force_rewrite_to_tinglish,
     generate_intent_label,
     generate_medical_response,
     generate_smalltalk_response,
+    has_heavy_bookish_telugu,
     is_mostly_english,
     process_background_followups,
 )
@@ -106,6 +112,31 @@ async def _finalize_visible_reply(user_id: str, text: str, fallback_name: str | 
     return final_text.strip()
 
 
+def _resolve_target_language(requested_language: str | None, detected_lang: str | None) -> str:
+    """Resolve response language honoring explicit UI selection while preserving auto-detection."""
+    req = (requested_language or "").strip().lower()
+    det = (detected_lang or "").strip().lower()
+
+    if req in ("te", "telugu"):
+        return "Tinglish" if det == "tinglish" else "Telugu"
+    if req in ("hi", "hindi"):
+        return "Hinglish" if det == "hinglish" else "Hindi"
+    if req == "tinglish":
+        return "Tinglish"
+    if req == "hinglish":
+        return "Hinglish"
+
+    if det == "tinglish":
+        return "Tinglish"
+    if det == "hinglish":
+        return "Hinglish"
+    if det in ("telugu", "te"):
+        return "Telugu"
+    if det in ("hindi", "hi"):
+        return "Hindi"
+    return "English"
+
+
 async def process_normal_chat_flow(
     user_id: str,
     message: str,
@@ -159,13 +190,9 @@ async def process_normal_chat_flow(
     detected_lang = classification.get("language", "en").lower()
     signal = classification.get("signal", "NO")
     specialty = classification.get("specialty", "General")
+    english_query = (classification.get("english_query") or "").strip() or None
 
-    if detected_lang == "tinglish":
-        target_lang = "Tinglish"   # respond in Tinglish
-    elif detected_lang in ["telugu", "te"]:
-        target_lang = "Telugu"
-    else:
-        target_lang = "English"
+    target_lang = _resolve_target_language(language, detected_lang)
 
 
     # Fetch user name for personalization
@@ -186,6 +213,10 @@ async def process_normal_chat_flow(
             reply_text = f"Here are the {specialty} hospitals near you: {map_url}" if specialty and specialty.lower() != "general" else f"Here are the hospitals near you: {map_url}"
             if target_lang == "Telugu":
                 reply_text = f"మీకు సమీపంలోని హాస్పిటల్స్ ఇక్కడ ఉన్నాయి: {map_url}"
+            elif target_lang == "Hindi":
+                reply_text = f"आपके नज़दीकी अस्पताल यहाँ हैं: {map_url}"
+            elif target_lang == "Hinglish":
+                reply_text = f"Aapke paas ke hospitals yahan hain: {map_url}"
             elif target_lang == "Tinglish":
                 reply_text = f"Meeku daggara lo unna hospitals ivi: {map_url}"
             
@@ -203,6 +234,10 @@ async def process_normal_chat_flow(
             reply_text = "Could you please provide your 6-digit pincode so I can find hospitals near you?"
             if target_lang == "Telugu":
                 reply_text = "దయచేసి మీ 6-అంకెల పిన్‌కోడ్‌ను ఇవ్వండి, తద్వారా నేను మీకు సమీపంలోని హాస్పిటల్స్‌ను కనుగొనగలను."
+            elif target_lang == "Hindi":
+                reply_text = "कृपया अपना 6 अंकों का पिनकोड साझा करें, ताकि मैं आपके नज़दीकी अस्पताल खोज सकूँ।"
+            elif target_lang == "Hinglish":
+                reply_text = "Please apna 6-digit pincode share karein, taaki main aapke paas ke hospitals dhoondh sakoon."
             elif target_lang == "Tinglish":
                 reply_text = "Dhayachesi mee 6-digit pincode ivvandi, appudu nenu meeku daggara lo unna hospitals ni vetukuthanu."
                 
@@ -234,11 +269,32 @@ async def process_normal_chat_flow(
 
             final_ans = await _finalize_visible_reply(user_id, final_ans, fallback_name=real_name)
 
-            # HARD ENFORCEMENT: Tinglish check for SLM
-            if target_lang.lower() == "tinglish":
+            # HARD ENFORCEMENT: Tinglish / Hinglish / Colloquial Telugu check for SLM
+            t_lang_low = target_lang.lower()
+            if t_lang_low == "tinglish":
                  if contains_telugu_unicode(final_ans) or is_mostly_english(final_ans):
-                     logger.error("⚠️ SLM Validation Failure. Forcing Rewrite.")
+                     logger.error("⚠️ SLM Validation Failure. Forcing Tinglish Rewrite.")
                      final_ans = await force_rewrite_to_tinglish(final_ans, user_name=real_name)
+                     final_ans = await _finalize_visible_reply(user_id, final_ans, fallback_name=real_name)
+            elif t_lang_low == "hinglish":
+                 if contains_devanagari_unicode(final_ans) or is_mostly_english(final_ans):
+                     logger.error("⚠️ SLM Validation Failure. Forcing Hinglish Rewrite.")
+                     final_ans = await force_rewrite_to_hinglish(final_ans, user_name=real_name)
+                     final_ans = await _finalize_visible_reply(user_id, final_ans, fallback_name=real_name)
+            elif t_lang_low == "telugu":
+                 if not contains_telugu_unicode(final_ans) or has_heavy_bookish_telugu(final_ans):
+                     logger.error("⚠️ SLM Validation Failure. Forcing Colloquial Telugu Rewrite.")
+                     final_ans = await force_rewrite_to_telugu(final_ans, user_name=real_name)
+                     final_ans = await _finalize_visible_reply(user_id, final_ans, fallback_name=real_name)
+            elif t_lang_low == "hindi":
+                 if not contains_devanagari_unicode(final_ans):
+                     logger.error("⚠️ SLM Validation Failure. Forcing Devanagari Hindi Rewrite.")
+                     final_ans = await force_rewrite_to_hindi(final_ans, user_name=real_name)
+                     final_ans = await _finalize_visible_reply(user_id, final_ans, fallback_name=real_name)
+            elif t_lang_low == "english":
+                 if contains_telugu_unicode(final_ans) or contains_devanagari_unicode(final_ans) or detect_language(final_ans) in ("hinglish", "tinglish"):
+                     logger.error("⚠️ SLM Validation Failure. Forcing English Rewrite.")
+                     final_ans = await force_rewrite_to_english(final_ans, user_name=real_name)
                      final_ans = await _finalize_visible_reply(user_id, final_ans, fallback_name=real_name)
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"Failed to generate GPT chat response: {e}")
@@ -273,7 +329,8 @@ async def process_normal_chat_flow(
                 target_lang=target_lang,
                 history=masked_history,
                 user_name=user_name,
-                injected_context=injected_context
+                injected_context=injected_context,
+                search_query=english_query,
             )
         )
         intent_task = asyncio.create_task(generate_intent_label(masked_message, target_lang=target_lang))
