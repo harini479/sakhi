@@ -1,7 +1,10 @@
+import re
 import time
 import logging
+from datetime import datetime, timezone
 from typing import Dict, Any
 from fastapi import APIRouter, BackgroundTasks
+from supabase_client import supabase_select
 
 logger = logging.getLogger(__name__)
 
@@ -183,6 +186,68 @@ async def whatsapp_incoming(req: Dict[str, Any], background_tasks: BackgroundTas
                     }
                 }
 
+        # ── 3.1b. Synced 30-day Coupon Access Gate (Web / Android / WhatsApp) ─
+        if "sakhi_access_expires_at" in user:
+            raw_expiry = user.get("sakhi_access_expires_at")
+            has_access = False
+            if raw_expiry:
+                try:
+                    exp_s = str(raw_expiry).strip()
+                    if exp_s.endswith("Z"):
+                        exp_s = exp_s[:-1] + "+00:00"
+                    exp_dt = datetime.fromisoformat(exp_s)
+                    if exp_dt.tzinfo is None:
+                        exp_dt = exp_dt.replace(tzinfo=timezone.utc)
+                    has_access = exp_dt > datetime.now(timezone.utc)
+                except Exception:
+                    has_access = False
+
+            if not has_access:
+                candidate = text.strip().upper()
+                if re.match(r"^(ASHA|SAKHI|JS)-[A-Z0-9-]{2,}$", candidate):
+                    try:
+                        rpc_res = supabase_select(
+                            "",
+                            rpc="redeem_coupon",
+                            payload={
+                                "p_code": candidate,
+                                "p_user_id": str(user_id),
+                                "p_phone": phone or None,
+                            },
+                        )
+                        if isinstance(rpc_res, list) and rpc_res:
+                            rpc_res = rpc_res[0]
+                        if isinstance(rpc_res, dict) and rpc_res.get("ok"):
+                            unlock_msg = (
+                                f"Welcome! Your access code ({rpc_res.get('code')}) is activated. "
+                                f"You now have {rpc_res.get('duration_days', 30)} days of full access to Sakhi "
+                                f"on WhatsApp, the Android app, and JanmaSethu.com! How can I help you today?"
+                            )
+                            await send_message_via_node(phone, message=unlock_msg)
+                            return {"status": "unlocked", "response": {"reply": unlock_msg, "mode": "unlocked"}}
+                        else:
+                            err_msg = (rpc_res or {}).get("message") or "Invalid or expired access code."
+                            await send_message_via_node(phone, message=f"{err_msg} Please check your ASHA QR card and try again.")
+                            return {"status": "locked", "response": {"reply": err_msg, "mode": "locked"}}
+                    except Exception as coupon_err:
+                        logger.error(f"WhatsApp coupon redeem error for {phone}: {coupon_err}")
+
+                locked_msg = (
+                    "Sakhi Chat requires an active access code. Please scan your ASHA QR code "
+                    "(https://janmasethu.com/join) or reply here with your access code "
+                    "to unlock 30 days of access."
+                )
+                await send_message_via_node(phone, message=locked_msg)
+                return {
+                    "status": "locked",
+                    "response": {
+                        "reply": locked_msg,
+                        "mode": "locked",
+                        "intent": "access_required",
+                        "route": "coupon_gate",
+                    },
+                }
+
         # ── 3.2. Mid-Triage State Intercept (Hard Stop Evaluation) ───────────
         chat_state = await _get_chat_state(user_id) if user_id else {}
         if chat_state and chat_state.get("waiting_for_triage_reply"):
@@ -200,6 +265,23 @@ async def whatsapp_incoming(req: Dict[str, Any], background_tasks: BackgroundTas
                     triage_reply or ""
                 )
             return {"status": "success", "response": triage_response}
+
+        # ── 3.2b. Prescription / Lab-Test Consult Handoff ───────────────────
+        try:
+            from services.consult_handoff import (
+                build_consult_handoff_payload,
+                is_prescription_or_consult_request,
+            )
+            if is_prescription_or_consult_request(text):
+                handoff = await build_consult_handoff_payload(
+                    message=text,
+                    language="en",
+                    channel="whatsapp",
+                )
+                await send_message_via_node(phone, message=handoff["reply"])
+                return {"status": "success", "response": handoff}
+        except Exception as e:
+            logger.error(f"Error in WhatsApp consult handoff: {e}")
 
         # ── 3.3. Database-Grounded Routing Engine (Pre-Care vs Post-Care) ────
         routing_ctx = await get_routing_context(phone or "", text)

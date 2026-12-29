@@ -49,9 +49,8 @@ async def create_user(
         "name": name,
         "email": email,
         "phone_number": hashed_phone,
-        # Store as password_hash column expected by Supabase schema.
-        # (Consider hashing before storing in production.)
-        "password_hash": password,
+        # Store bcrypt hash expected by Supabase schema and pwd_context.verify().
+        "password_hash": pwd_context.hash(password),
         "role": role,
         "preferred_language": preferred_language,
         "relation_to_patient": relation,
@@ -211,11 +210,25 @@ async def login_user(email: str, password: str):
     
     user = rows[0]
     
-    # Check password
+    # Check password (support both bcrypt hashes and legacy plain-text values)
     stored_password_hash = user.get("password_hash")
-    
-    if not stored_password_hash or not pwd_context.verify(password, stored_password_hash):
+    if not stored_password_hash:
         return None
+
+    if stored_password_hash.startswith(("$2a$", "$2b$", "$2y$")):
+        if not pwd_context.verify(password, stored_password_hash):
+            return None
+    else:
+        if stored_password_hash.strip() != password:
+            return None
+        try:
+            await async_supabase_update(
+                "opdesk_sakhi_users",
+                f"user_id=eq.{user['user_id']}",
+                {"password_hash": pwd_context.hash(password)},
+            )
+        except Exception:
+            pass
     
     # Authentication successful
     return user

@@ -1,7 +1,9 @@
 import logging
 logger = logging.getLogger(__name__)
 import asyncio
+from datetime import datetime, timezone
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
+from fastapi.responses import JSONResponse
 
 from models.schemas import ChatRequest
 from services.onboarding_service import (
@@ -86,6 +88,33 @@ async def sakhi_chat(req: ChatRequest, background_tasks: BackgroundTasks, reques
     user_id = user.get("user_id") or user.get("id")
     msg = req.message.strip()
 
+    # 1b. Synced 30-day Coupon Access Gate (Web / Android / WhatsApp)
+    if "sakhi_access_expires_at" in user:
+        raw_expiry = user.get("sakhi_access_expires_at")
+        has_access = False
+        if raw_expiry:
+            try:
+                exp_s = str(raw_expiry).strip()
+                if exp_s.endswith("Z"):
+                    exp_s = exp_s[:-1] + "+00:00"
+                exp_dt = datetime.fromisoformat(exp_s)
+                if exp_dt.tzinfo is None:
+                    exp_dt = exp_dt.replace(tzinfo=timezone.utc)
+                has_access = exp_dt > datetime.now(timezone.utc)
+            except Exception:
+                has_access = False
+
+        if not has_access:
+            return JSONResponse(
+                status_code=402,
+                content={
+                    "reply": "Sakhi Chat is locked. Please scan your ASHA QR link or enter your access code to unlock 30 days of free access.",
+                    "mode": "locked",
+                    "code": "ACCESS_REQUIRED",
+                    "intent": "access_required",
+                },
+            )
+
     user_context = await get_user_context(user_id) if user_id else {}
     current_name = user.get("name")
 
@@ -165,6 +194,21 @@ async def sakhi_chat(req: ChatRequest, background_tasks: BackgroundTasks, reques
     except Exception as e:
         logger.error(f"❌ ERROR in State/Lead Flow: {e}")
         pass
+
+    # Prescription / lab-test / doctor-call handoff -> show live available doctors
+    try:
+        from services.consult_handoff import (
+            build_consult_handoff_payload,
+            is_prescription_or_consult_request,
+        )
+        if is_prescription_or_consult_request(msg):
+            return await build_consult_handoff_payload(
+                message=msg,
+                language=req.language,
+                channel="web",
+            )
+    except Exception as e:
+        logger.error(f"❌ ERROR in Consult Handoff: {e}")
 
     # Explicit onboarding check ONLY IF user is actively in onboarding step
     context = await get_user_context(user_id)
