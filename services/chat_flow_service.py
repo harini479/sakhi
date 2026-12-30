@@ -137,6 +137,46 @@ def _resolve_target_language(requested_language: str | None, detected_lang: str 
     return "English"
 
 
+_GENERIC_MEDIA_WORDS = {
+    "pregnancy", "pregnant", "fertility", "infertility", "baby", "babies", "child",
+    "doctor", "doctors", "normal", "safe", "safety", "good", "best", "common",
+    "during", "before", "after", "when", "what", "why", "how", "can", "does",
+    "will", "should", "could", "would", "take", "make", "time", "day", "days",
+    "month", "months", "week", "weeks", "year", "years", "level", "levels",
+    "help", "affect", "cause", "causes", "tips", "important", "routine",
+    "chance", "chances", "couple", "couples", "women", "woman", "men", "man",
+    "people", "need", "want", "get", "getting", "trying", "have", "has",
+    "usually", "really", "actually", "medical", "social", "general", "guide",
+    "understanding", "about", "with", "from", "your", "that", "this", "there",
+    "much", "many", "amount", "daily", "feel", "feeling", "every", "very",
+    "first", "second", "third", "also", "more", "most", "some", "into", "over",
+}
+
+
+def _is_strong_faq_media_match(query_text: str, item: dict) -> bool:
+    """
+    Only attach a curated FAQ infographic / video when the FAQ genuinely matches
+    the user's specific topic — never on a loose word like 'pregnancy' alone.
+    """
+    score = float(item.get("similarity") or item.get("_fusion_score") or 0.0)
+    if score < 0.62:
+        return False
+
+    q_tokens = set(re.findall(r"[a-z0-9]{3,}", (query_text or "").lower())) - _GENERIC_MEDIA_WORDS
+    faq_text = f"{item.get('question') or ''} {(item.get('metadata') or {}).get('question') or ''}"
+    faq_tokens = set(re.findall(r"[a-z0-9]{3,}", faq_text.lower())) - _GENERIC_MEDIA_WORDS
+
+    if not faq_tokens or not q_tokens:
+        return score >= 0.78
+
+    overlap = q_tokens & faq_tokens
+    if not overlap:
+        return False
+
+    # Require at least 1 specific keyword match AND decent coverage for multi-word FAQ topics
+    return len(overlap) >= 1 and (len(overlap) / len(faq_tokens) >= 0.34 or score >= 0.75)
+
+
 async def process_normal_chat_flow(
     user_id: str,
     message: str,
@@ -345,25 +385,59 @@ async def process_normal_chat_flow(
 
     background_tasks.add_task(_safe_save_sakhi_message, user_id, final_ans, target_lang)
 
-    # Extract infographic_url and youtube_link if available in kb_results
+    # Extract infographic_url and youtube_link ONLY if the KB/FAQ match is strongly relevant
     infographic_url = None
     youtube_link = None
+    relevance_query = f"{english_query or ''} {message or ''}".strip()
 
     if _kb:
         for item in _kb:
+            if not _is_strong_faq_media_match(relevance_query, item):
+                continue
             metadata = item.get("metadata") or {}
-            if metadata.get("infographic_url"):
+            if not infographic_url and metadata.get("infographic_url"):
                 infographic_url = metadata["infographic_url"]
-            if metadata.get("youtube_link"):
+            if not youtube_link and metadata.get("youtube_link"):
                 youtube_link = metadata["youtube_link"]
-                
+
             if item.get("source_type") == "FAQ":
-                if item.get("infographic_url"):
+                if not infographic_url and item.get("infographic_url"):
                     infographic_url = item["infographic_url"]
-                if item.get("youtube_link"):
+                if not youtube_link and item.get("youtube_link"):
                     youtube_link = item["youtube_link"]
             if infographic_url or youtube_link:
                 break
+
+    # If no strongly relevant Sakhi FAQ infographic exists, build a free Visual Summary Card
+    # via Gemini Flash-Lite (with instant zero-API local fallback). Optional paid image mode
+    # activates only if GEMINI_IMAGE_MODE=paid is explicitly set in .env.
+    infographic_source = "faq" if infographic_url else None
+    summary_card = None
+    cleaned_answer = guardrails.clean_output(final_ans)
+    if not infographic_url:
+        try:
+            from services.infographic_generator import (
+                generate_infographic_for_answer,
+                generate_summary_card_for_answer,
+            )
+            generated_url = await generate_infographic_for_answer(
+                question=message,
+                answer=cleaned_answer,
+                language=target_lang,
+            )
+            if generated_url:
+                infographic_url = generated_url
+                infographic_source = "gemini_paid_image"
+            else:
+                summary_card = await generate_summary_card_for_answer(
+                    question=message,
+                    answer=cleaned_answer,
+                    language=target_lang,
+                )
+                if summary_card:
+                    infographic_source = summary_card.get("source")
+        except Exception as img_err:
+            logger.warning(f"Infographic/summary card skipped: {img_err}")
 
     response_payload = {
         "reply": final_ans, 
@@ -371,6 +445,8 @@ async def process_normal_chat_flow(
         "language": target_lang,
         "youtube_link": youtube_link,
         "infographic_url": infographic_url,
+        "summary_card": summary_card,
+        "infographic_source": infographic_source,
         "route": "openai_rag",
         "intent": intent_label
     }

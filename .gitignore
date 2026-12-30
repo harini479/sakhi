@@ -51,3 +51,4 @@ test_verify_lang.py
 loadtest/
 sql/
 serviceAccountKey.json
+generated_infographics/

@@ -318,9 +318,10 @@ async def whatsapp_incoming(req: Dict[str, Any], background_tasks: BackgroundTas
         if reply_text:
             await send_message_via_node(phone, message=reply_text)
 
-        # Send media attachments if present
-        if response_payload.get("infographic_url"):
-            await send_message_via_node(phone, media_url=response_payload["infographic_url"])
+        # Send media attachments if present (WhatsApp requires http/https URLs, not data: URIs)
+        infographic_url = response_payload.get("infographic_url")
+        if infographic_url and str(infographic_url).startswith(("http://", "https://")):
+            await send_message_via_node(phone, media_url=infographic_url)
         if response_payload.get("youtube_link"):
             await send_message_via_node(phone, message=response_payload["youtube_link"])
 

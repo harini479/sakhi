@@ -1,6 +1,8 @@
 from typing import Dict, Any
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from pathlib import Path
 import os
 import logging
 
@@ -10,6 +12,14 @@ logger = logging.getLogger(__name__)
 logging.basicConfig(level=logging.INFO)
 
 app = FastAPI()
+
+_GENERATED_INFOGRAPHICS_DIR = Path(__file__).resolve().parent / "generated_infographics"
+_GENERATED_INFOGRAPHICS_DIR.mkdir(parents=True, exist_ok=True)
+app.mount(
+    "/generated-infographics",
+    StaticFiles(directory=str(_GENERATED_INFOGRAPHICS_DIR)),
+    name="generated-infographics",
+)
 
 @app.on_event("shutdown")
 async def _shutdown_http_pool():
